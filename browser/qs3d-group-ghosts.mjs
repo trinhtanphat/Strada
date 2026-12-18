@@ -29,7 +29,7 @@ export class GroupLink{
  }
  stop(){this.running=false;clearTimeout(this.timer);}
 }
-const tint=[0xc43a32,0x4182b4,0xebd2aa,0x39552f,0xb17c34,0xdfdfe7,0x2d2e37,0x4f4f73];
+const tint=['#c43a32','#4182b4','#ebd2aa','#39552f','#b17c34','#dfdfe7','#2d2e37','#4f4f73'];
 export function groupFrame(state){
  return {d:Number(state.d)||0,l:Number(state.l)||0,speed:Number(state.vel)||0,yaw:Number(state.yaw)||0,
   steer:Math.max(-1,Math.min(1,Number(state.steer)||0)),brake:Math.max(0,Math.min(1,Number(state.brake)||0)),
