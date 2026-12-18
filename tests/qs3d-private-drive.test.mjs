@@ -6,22 +6,22 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
-import {createPrivateDrive,hostIssuer} from '../server/qs3d-private-drive.mjs';
+import {createPrivateDrive,hostIssuer,createRateBudgets,privateDriveClientIP} from '../server/qs3d-private-drive.mjs';
 
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
 const make=(seat=0,room=hash(crypto.randomUUID()))=>({seat,room,key:hostIssuer().token});
 const setup={sector:1,weather:0,sky:1,car:2};
-async function rig(t){
+async function rig(t,rate={}){
  const temp=fs.mkdtempSync(path.join(os.tmpdir(),'strada-drive-node-'));
  const dbPath=path.join(temp,'local.sqlite');
  const issuer=hostIssuer();let now=1710000000000,drive;
  const server=http.createServer(async(req,res)=>{if(!await drive.handle(req,res))res.writeHead(404).end()});
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const origin='http://127.0.0.1:'+server.address().port;
- drive=createPrivateDrive({origin,dbPath,hostHash:issuer.hash,now:()=>now});
+ drive=createPrivateDrive({origin,dbPath,hostHash:issuer.hash,now:()=>now,...rate});
  t.after(async()=>{await new Promise(resolve=>server.close(resolve));drive.close();fs.rmSync(temp,{recursive:true,force:true})});
- const hit=async(msg,{foreign=origin,type='application/json',method='POST',site='same-origin',raw}={})=>{
-   const headers={'Content-Type':type,'Sec-Fetch-Site':site};
+ const hit=async(msg,{foreign=origin,type='application/json',method='POST',site='same-origin',raw,extra={}}={})=>{
+   const headers={'Content-Type':type,'Sec-Fetch-Site':site,...extra};
    if(foreign)headers.Origin=foreign;
    const r=await fetch(origin+'/api/drive',{method,headers,...(method==='POST'?{body:raw??JSON.stringify(msg)}:{})});
    const body=await r.json();return {status:r.status,body,headers:r.headers};
@@ -80,4 +80,51 @@ test('cross-instance operator keys are isolated; operator rotation revokes previ
  const successor=a.rotate();
  assert.equal((await a.hit(old)).status,403);
  assert.equal((await a.hit({...old,host:successor.token})).status,200);
+});
+
+test('forwarded address spoofing cannot choose a rate bucket; verified tunnel IP opt-in is narrow',async t=>{
+ const spoof={'x-forwarded-for':'203.0.113.9','cf-connecting-ip':'203.0.113.18'};
+ const request=(remoteAddress,headers=spoof)=>({socket:{remoteAddress},headers});
+ assert.equal(privateDriveClientIP(request('127.0.0.1')),'127.0.0.1');
+ assert.equal(privateDriveClientIP(request('::ffff:127.0.0.1'),true),'203.0.113.18');
+ assert.equal(privateDriveClientIP(request('198.51.100.1'),true),'198.51.100.1');
+ assert.equal(privateDriveClientIP(request('127.0.0.1',{'x-forwarded-for':'203.0.113.9'}),true),'127.0.0.1');
+ assert.equal(privateDriveClientIP(request('127.0.0.1',{'cf-connecting-ip':'203.0.113.9, 203.0.113.18'}),true),'127.0.0.1');
+ assert.equal(privateDriveClientIP(request('127.0.0.1',{'cf-connecting-ip':'2001:0db8:0000::0007'}),true),'2001:db8::7');
+ assert.equal(privateDriveClientIP(request('127.0.0.1',{'cf-connecting-ip':'fe80::7%iface'}),true),'127.0.0.1');
+ const {hit,tick}=await rig(t,{ratePerSecond:40,ratePerIP:4,ratePerRoom:25});
+ for(let i=1;i<=4;i++)assert.equal((await hit({}, {extra:{'X-Forwarded-For':'198.51.100.'+i,'CF-Connecting-IP':'203.0.113.'+i}})).status,400);
+ const rejected=await hit({}, {extra:{'X-Forwarded-For':'198.51.100.99','CF-Connecting-IP':'203.0.113.99'}});
+ assert.equal(rejected.status,429);assert.equal(rejected.headers.get('retry-after'),'1');
+ tick(1000);assert.equal((await hit({})).status,400);
+});
+test('bounded rate maps stay bounded across a flood and reset deterministically',t=>{
+ const guard=createRateBudgets({ratePerSecond:60,ratePerIP:20,ratePerRoom:12});
+ for(let i=0;i<15000;i++){const pass=guard.allowIP('client-'+i,1000);if(pass)assert.equal(guard.allowRoom('room-'+i,1000),true)}
+ assert.deepEqual(guard.inspect(),{accepted:60,ipKeys:60,roomKeys:60});
+ assert.equal(guard.allowRoom('another-room',1000),false);
+ assert.equal(guard.allowIP('client-after',2000),true);
+ assert.equal(guard.allowRoom('room-after',2000),true);
+ assert.deepEqual(guard.inspect(),{accepted:1,ipKeys:1,roomKeys:1});
+ const same=createRateBudgets({ratePerSecond:60,ratePerIP:20,ratePerRoom:12});
+ for(let i=0;i<12;i++){assert(same.allowIP('client-'+i,3000));assert(same.allowRoom('single-room',3000));}
+ assert.equal(same.allowRoom('single-room',3000),false);
+ assert.equal(same.allowRoom('new-bucket',3000),true);
+});
+test('per-room throttling is real and normal six frames per second per seat stays below limits',async t=>{
+ const {issuer,hit,tick}=await rig(t),h=make(),g=make(1,h.room);
+ assert.equal((await hit({...h,op:'create',host:issuer.token,setup,motion:2})).status,200);
+ assert.equal((await hit({...g,op:'join',pin:'9765',motion:2})).status,200);
+ assert.equal((await hit({...h,op:'admit',pin:'9765'})).status,200);
+ tick(5000);
+ for(let seconds=0;seconds<3;seconds++){
+  for(let i=0;i<6;i++){
+   assert.equal((await hit({...h,op:'sync',frame:'host-frame'})).status,200);
+   assert.equal((await hit({...g,op:'sync',frame:'guest-frame'})).status,200);
+  }
+  tick(1000);
+ }
+ for(let i=0;i<30;i++)assert.equal((await hit({...h,op:'sync',frame:'test'})).status,200);
+ assert.equal((await hit({...h,op:'sync',frame:'rate-overflow'})).status,429);
+ tick(1000);assert.equal((await hit({...h,op:'sync',frame:'test'})).status,200);
 });
