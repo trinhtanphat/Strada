@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import {createHash} from 'node:crypto';
 import path from 'node:path';
 import {createStradaRouter} from './qs3d-strada-static-router.mjs';
 import {createGroupSession,createGroupHttp} from './qs3d-group-drive.mjs';
@@ -10,6 +11,13 @@ export function createGroupOverlay({overlay,origin,operatorHash,allowLoopback=fa
  const gate=createGroupHttp({origin,allowLoopback,trustTunnelIP,engine,draining});
  const staticFile=createStradaRouter({staticRoot:overlay}), root=fs.realpathSync(overlay);
  const filenames=new Set(['phong-lai.html','assets/qs3d-group-lobby.css','assets/qs3d-group-lobby.mjs','assets/qs3d-group-ghosts.mjs']);
+ const versionedStyle='assets/qs3d-group-lobby-a0c06e665654.css';
+ const shell=fs.readFileSync(path.join(root,'phong-lai.html'),'utf8');
+ if(shell.includes('href="/'+versionedStyle+'"')){
+  const css=fs.readFileSync(path.join(root,versionedStyle));
+  if(createHash('sha256').update(css).digest('hex')!=='a0c06e6656545f93f1e6a1af3b3fbc64e423099423d482e751014798db6d40b7')throw Error('Group stylesheet digest mismatch');
+  filenames.add(versionedStyle);
+ }
  const bundle=fs.readdirSync(path.join(root,'assets')).filter(x=>/^qs3d-group-game-[a-f0-9]{12}\.js$/.test(x));
  if(bundle.length!==1)throw Error('Exact group game bundle required');
  filenames.add('assets/'+bundle[0]);

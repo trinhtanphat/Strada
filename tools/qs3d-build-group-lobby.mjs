@@ -12,8 +12,14 @@ assert.equal(sha(js),'5664ad68fd640b8892357876c93130e026ab07829e14fa5f2eb38441f1
 function replace(text,from,to){assert.equal(text.split(from).length,2,from);return text.replace(from,to)}
 const patched=replace(js.toString(),'this.ready=!0,this.duo.ready(),','this.ready=!0,this.duo.ready(),import("/assets/qs3d-group-lobby.mjs").then(m=>m.mountGroupLobby(this)).catch(()=>{document.getElementById("group-status").textContent="Không tải được phòng lái nhóm."}),');
 const name='assets/qs3d-group-game-'+sha(patched).slice(0,12)+'.js';
-const shell=replace(replace(replace(html,'./'+rel,'./'+name),'</head>','<link rel="stylesheet" href="/assets/qs3d-group-lobby.css"><meta name="referrer" content="no-referrer"></head>'),'</body>','<div id="group-lobby"><a href="/">← Strada</a><p id="group-status" role="status">Đang tải phòng lái nhóm…</p></div></body>');
+const browserAsset=f=>fs.readFileSync(new URL('../browser/'+f,import.meta.url));
+const css=browserAsset('qs3d-group-lobby.css'),legacy=browserAsset('qs3d-group-lobby-legacy.css');
+assert.equal(sha(css),'a0c06e6656545f93f1e6a1af3b3fbc64e423099423d482e751014798db6d40b7','Unreviewed group stylesheet');
+assert.equal(sha(legacy),'07e58269512d988f187bd5119335ff905ac91585e25d820d39cbfc5aa0802fb2','Legacy stylesheet URL must keep its original bytes');
+const cssName='assets/qs3d-group-lobby-a0c06e665654.css';
+const shell=replace(replace(replace(html,'./'+rel,'./'+name),'</head>','<link rel="stylesheet" href="/'+cssName+'"><meta name="referrer" content="no-referrer"></head>'),'</body>','<div id="group-lobby"><a href="/">← Strada</a><p id="group-status" role="status">Đang tải phòng lái nhóm…</p></div></body>');
 const write=(file,data)=>{const p=path.join(out,file);fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,data)};
 write('phong-lai.html',shell);write(name,patched);
-for(const file of ['qs3d-group-lobby.mjs','qs3d-group-lobby.css','qs3d-group-ghosts.mjs'])write('assets/'+file,fs.readFileSync(new URL('../browser/'+file,import.meta.url)));
+for(const file of ['qs3d-group-lobby.mjs','qs3d-group-ghosts.mjs'])write('assets/'+file,browserAsset(file));
+write('assets/qs3d-group-lobby.css',legacy);write(cssName,css);
 console.log(JSON.stringify({stock:sha(js),shell:sha(shell),game:name,sha:sha(patched)}));
