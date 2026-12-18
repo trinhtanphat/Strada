@@ -13,7 +13,9 @@ out=replace(out,"drive=createPrivateDrive({origin,dbPath,hostHash:fs.readFileSyn
   const overlay=process.env.STRADA_GROUP_DRIVE_OVERLAY,drainFile=process.env.STRADA_GROUP_DRIVE_DRAIN_FILE;
   if(!overlay||!path.isAbsolute(overlay)||localToStatic(overlay))throw Error('Separate absolute group overlay required');
   if(!drainFile||!path.isAbsolute(drainFile)||localToStatic(drainFile))throw Error('Group maintenance guard must stay outside static serving');
-  group=createGroupOverlay({overlay,origin,operatorHash:hostHash,maxSeats:32,trustTunnelIP:trust==='1',drainFile});
+  const groupTrust=process.env.STRADA_GROUP_DRIVE_TRUST_TUNNEL_IP??'0';
+  if(groupTrust!=='1')throw Error('Explicit validated group-only tunnel IP trust is required');
+  group=createGroupOverlay({overlay,origin,operatorHash:hostHash,maxSeats:32,trustTunnelIP:true,drainFile});
  }`);
 out=replace(out,"try{await route(req,res)}","try{if(!group||!await group(req,res))await route(req,res)}");
 fs.writeFileSync(output,out);

@@ -1,0 +1,98 @@
+{
+  "contexts": [
+    {
+      "calls": 132,
+      "width": 600,
+      "height": 355,
+      "visible": true,
+      "webgl2": true
+    },
+    {
+      "calls": 187,
+      "width": 600,
+      "height": 355,
+      "visible": true,
+      "webgl2": true
+    },
+    {
+      "calls": 132,
+      "width": 600,
+      "height": 355,
+      "visible": true,
+      "webgl2": true
+    }
+  ],
+  "meshes": [
+    {
+      "meshes": 2,
+      "roster": 3
+    },
+    {
+      "meshes": 2,
+      "roster": 3
+    },
+    {
+      "meshes": 2,
+      "roster": 3
+    }
+  ],
+  "driving": [
+    {
+      "position": 3.4748960491976355,
+      "kmh": 31.575942041356974,
+      "mesh": 2,
+      "roster": 3
+    },
+    {
+      "position": 3.7001225875415042,
+      "kmh": 32.61788087448831,
+      "mesh": 2,
+      "roster": 3
+    },
+    {
+      "position": 3.4748960491976355,
+      "kmh": 31.575942041356974,
+      "mesh": 2,
+      "roster": 3
+    }
+  ],
+  "browser": {
+    "browserContexts": 3,
+    "remoteCarsPerContext": 2,
+    "webRTC": false,
+    "ghostCollision": false,
+    "pubSiteTouched": false,
+    "responses": 454,
+    "rate": 0,
+    "blocked": 0
+  },
+  "environment": "Windows WIN11-181 Chromium SwiftShader, same-origin isolated loopback with unique browser contexts; no physical mobile hardware",
+  "verification": [
+    "Host key used only in ephemeral test form",
+    "Two guests used room code and separate PINs",
+    "Host PIN inputs empty until manual entry",
+    "3-person roster before explicit host Start",
+    "Both remote meshes removed appropriately on departure/host close",
+    "Existing production was not modified"
+  ],
+  "overlay": {
+    "phong-lai.html": "17ff8dc0acaddbb0feb78531849f9bbce583188dd1c30aad5ada1e23affa7563",
+    "qs3d-group-game-ca6bc0913b3a.js": "ca6bc0913b3a3737c9d6d8318262a90a4d89a61e0bca6ed40f1a05bddd384092",
+    "qs3d-group-ghosts.mjs": "35823c084dbb70ab542d97904c8220ff04c64d2ab132d1f410e31c8e61847a3b",
+    "qs3d-group-lobby.css": "07e58269512d988f187bd5119335ff905ac91585e25d820d39cbfc5aa0802fb2",
+    "qs3d-group-lobby.mjs": "49520e8c5959a2298d660d9acd0503ad62b814af63aa69ee1e05df4684707f93"
+  },
+  "nat": {
+    "seats": 8,
+    "periodMs": 210,
+    "success": 320,
+    "ninth": "capacity",
+    "maxJSONBytes": 1747
+  },
+  "spread": {
+    "seats": 32,
+    "success": 320,
+    "maxJSONBytes": 312
+  },
+  "integration": "Combined production-shaped loopback prior private trust=0; group-only trust requires valid edge IP; wrong origin/malformed/missing header rejected; private API unchanged and 4 baseline routes retained byte-exact."
+}

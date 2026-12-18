@@ -15,6 +15,7 @@ Capacity: one active room per process, at most 32 players including host; at mos
 The renderer builder verifies the full pinned stock JS SHA-256 before patching one bootstrap anchor, and gives output a content-hashed filename. It deliberately expects the pinned stock SSOT JS and stock-packed HTML to remain available: if current solo shell selects a newer Sharp bundle, supply a separate immutable stock template for the group overlay, and apply the root link to current Sharp shell instead. Retain current dist and exact stock packed model assets; keep the overlay outside static root. The router serves exactly the group HTML/assets and /api/group-drive and otherwise invokes the existing router. New tools do not touch the existing private SQLite, operator digest or tunnel. Production configuration is opt-in and requires existing Private Drive authority, same-origin/trusted loopback proxy, explicit absolute group overlay and guard-file paths. No extra raw-key read is needed. Never expose the origin directly.
 
     STRADA_GROUP_DRIVE_ENABLE=1
+    STRADA_GROUP_DRIVE_TRUST_TUNNEL_IP=1  # enable only after verifying Cloudflare ingress; leaves two-seat trust untouched
     STRADA_GROUP_DRIVE_OVERLAY=<separate absolute folder>
     STRADA_GROUP_DRIVE_DRAIN_FILE=<absolute operator-only file path outside static serving>
 

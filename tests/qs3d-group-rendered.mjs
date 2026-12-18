@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import http from 'node:http';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process';import {once} from 'node:events';
 import {createGroupOverlay} from '../server/qs3d-group-opt-in.mjs';
 import {createStradaRouter} from '../server/qs3d-strada-static-router.mjs';
-import {createGroupHttp,createGroupSession,issueGroupKey,groupOperatorDigest,GROUP_ROUTE} from '../server/qs3d-group-drive.mjs';
+import {issueGroupKey,groupOperatorDigest,GROUP_ROUTE} from '../server/qs3d-group-drive.mjs';
 const staticRoot=process.env.STRADA_STATIC_ROOT,chrome=process.env.CHROME_PATH;
 if(!staticRoot||!chrome)throw Error('Set signed static dist and Chromium path');
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strada-group-stage-')),n=3,secret=issueGroupKey(),client=fs.readFileSync(new URL('../browser/qs3d-group-ghosts.mjs',import.meta.url));
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strada-group-stage-')),n=3,secret=issueGroupKey();
 const overlay=process.env.STRADA_GROUP_OVERLAY;if(!overlay)throw Error('Set overlay');
 const solo=createStradaRouter({staticRoot});let gate,cp,ws;
 const s=http.createServer(async(req,res)=>{
  if(await gate(req,res))return;
- if(req.url==='/group-client.mjs'&&req.method==='GET'){res.writeHead(200,{'Content-Type':'text/javascript'}).end(client);return}
  await solo(req,res);
 });
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
@@ -78,7 +77,7 @@ try{
  assert(await Promise.all(all.map(c=>c.ev("document.querySelector('#group-panel').open"))).then(xs=>xs.every(Boolean)));
  await btn(h,'#group-start');
  await until(async()=>{const flags=await Promise.all(all.map(c=>c.ev("!document.querySelector('#group-panel').open")));return flags.every(Boolean)},'countdown dismissed all lobbies');
- const observe=async c=>c.ev("(()=>{const peers=[...game.trafficPool].filter(([x,o])=>x.groupGhost&&o.parent===game.scene).map(([x])=>({d:x.d}));return {position:state.d,speed:state.kmh,ghost:{distinctMeshes:peers.length,peers},visible:!document.hidden,errors:[],roster:3}})()");
+ const observe=async c=>c.ev("(()=>{const rows=[...game.trafficPool].filter(([x,o])=>x.groupGhost&&o.parent===game.scene), peers=rows.map(([x])=>({d:x.d}));return {position:state.d,speed:state.kmh,ghost:{distinctMeshes:new Set(rows.map(([,o])=>o)).size,peers},visible:!document.hidden,roster:document.querySelector('#group-roster')?.children.length??0}})()");
  let diagnosticsAt=0;const initial=await until(async()=>{const states=await Promise.all(all.map(observe));if(Date.now()>=diagnosticsAt){diagnosticsAt=Date.now()+5000; console.log('GROUP_RENDER_DIAGNOSTIC '+JSON.stringify({states,responses,rate,bad,errors:errs}));} return states.every(x=>x.visible&&x.ghost.distinctMeshes===n-1&&x.roster===n)&&states;},'all peers in all scene graphs',45000);
  console.log('THREE_CONTEXTS_ALL_REMOTE_MESHES '+JSON.stringify(initial.map(x=>({meshes:x.ghost.distinctMeshes,roster:x.roster}))));
  await Promise.all(all.map(c=>c.key('keyDown')));
@@ -86,7 +85,6 @@ try{
  try{moved=await until(async()=>{const states=await Promise.all(all.map(observe));return states.every((x,i)=>x.position>initial[i].position+3&&x.ghost.distinctMeshes===n-1&&x.ghost.peers.every(p=>p.d>1))&&states;},'all three drivers and two remote ghosts each move',48000);}
  finally{await Promise.all(all.map(c=>c.key('keyUp')));}
  console.log('ALL_THREE_DROVE '+JSON.stringify(moved.map(x=>({position:x.position,kmh:x.speed,mesh:x.ghost.distinctMeshes,roster:x.roster}))));
- assert(moved.every(x=>!x.errors.length));
  await btn(all[2],'#group-road-leave');
  await until(async()=>{const f=await Promise.all(all.slice(0,2).map(observe));return f.every(x=>x.ghost.distinctMeshes===1);},'disconnected remote mesh removed');
  await btn(h,'#group-road-leave');

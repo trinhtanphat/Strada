@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import {isIP} from 'node:net';
 import {privateDriveClientIP,createRateBudgets} from './qs3d-private-drive.mjs';
 export const GROUP_ROUTE='/api/group-drive';
 const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',K=/^[A-Za-z0-9_-]{43}$/,C=/^[A-HJ-NP-Z2-9]{12}$/,H=/^[0-9a-f]{64}$/;
@@ -141,7 +142,8 @@ export function createGroupHttp({origin,allowLoopback=false,trustTunnelIP=false,
   if(req.method!=='POST'){req.resume();res.setHeader('Allow','POST');write(res,405,{error:'method'});return true;}
   if(req.headers.host!==canonical.host||req.headers.origin!==origin||req.headers['sec-fetch-site']==='cross-site'){req.resume();write(res,403,{error:'origin'});return true;}
   const ip=privateDriveClientIP(req,trustTunnelIP),remote=privateDriveClientIP(req,false);
-  if(!loop&&(!['127.0.0.1','::1'].includes(remote)||['127.0.0.1','::1','unknown'].includes(ip))){req.resume();write(res,503,{error:'offline'});return true;}
+  const edge=req.headers['cf-connecting-ip'];
+  if(!loop&&(!['127.0.0.1','::1'].includes(remote)||typeof edge!=='string'||!isIP(edge)||['127.0.0.1','::1','unknown'].includes(ip))){req.resume();write(res,403,{error:'edge'});return true;}
   if(!budget.allowIP(ip,now())){req.resume();res.setHeader('Retry-After','1');write(res,429,{error:'throttle'});return true;}
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??'')||+req.headers['content-length']>2048){req.resume();write(res,400,{error:'request'});return true;}
   try{const raw=await bounded(req,2048);if(!raw){write(res,413,{error:'request'});return true;}
