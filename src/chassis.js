@@ -177,12 +177,13 @@ export function stepChassis(s,input,dt){
   s.brake=damp(s.brake,stop,26,dt)
   s.angle=damp(s.angle,turn,auto?19:turn===0?13.4:turn*s.angle<0?11.2:7.8,dt)
   const u=s.vel,v=s.sideVel,r=s.rot,speed=abs(u)
-  const slope=grade(s.d)
-  const incline=bank(s.d)-.00234*s.l
+  const surface=s.practiceArea?.surface(s.d,s.l)
+  const slope=surface?.grade??grade(s.d)
+  const incline=surface?.bank??(bank(s.d)-.00234*s.l)
   const k=curve(s.d)
   const rRoad=heading(s.d)
   const cy=cos(s.yaw),sy=sin(s.yaw)
-  const pitchGrade=(grade(s.d+2)-grade(s.d-2))*.25
+  const pitchGrade=surface?(s.practiceArea.surface(s.d+2,s.l).grade-s.practiceArea.surface(s.d-2,s.l).grade)*.25:(grade(s.d+2)-grade(s.d-2))*.25
   const vertical=clamp(1+speed*speed*pitchGrade/GRAVITY,.69,1.251)
   s.normalG=damp(s.normalG,vertical,8,dt)
   s.lamps=tunnelShade(s.d)
@@ -215,7 +216,8 @@ export function stepChassis(s,input,dt){
   const rFeed=preview*u*feed/max(.82,1-s.l*preview)
   const straighten=clamp(speed*.53,.06,pilot?3.92:2.89)
   const headingError=clamp(course,-.47,.47)
-  const aimAssist=reverse?0:(rFeed-straighten*headingError)
+  // Closed course steering is driver-owned; longitudinal tyres still supply yaw.
+  const aimAssist=reverse||s.practiceArea?0:(rFeed-straighten*headingError)
   const demand=(s.angle+s.alignment)*inputMax*dir+(1-.727*s.hand)*aimAssist
   const target=clamp(demand,-inputMax*1.215,inputMax*1.215)
   const low=1-smooth(3,10,speed)
@@ -281,7 +283,9 @@ export function stepChassis(s,input,dt){
   const maxSpin=auto ? .32:.986
   // Stability control arrests a developing spin before the car can face
   // backwards in this road corridor, but leaves the driven axle free to slip.
-  const arrest=smooth(maxSpin*.561,maxSpin,abs(s.yaw))*smooth(.2,3,speed)
+  // Facing back down the pad is permitted at supervised maneuver speeds.
+  const closedTurn=s.practiceArea?1-smooth(4,7,speed):0
+  const arrest=(1-closedTurn)*smooth(maxSpin*.561,maxSpin,abs(s.yaw))*smooth(.2,3,speed)
   let nextR=clamp(r+(yawAcc-sign(s.yaw)*arrest*14)*dt,-3.15,3.15)
   // Integrate momentum in the original frame, then rotate it into the
   // new body frame. An Euler approximation to the rotation added kinetic

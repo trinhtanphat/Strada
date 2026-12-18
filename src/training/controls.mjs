@@ -28,7 +28,7 @@ export class TrainingControls {
     });
     this.boost.addEventListener('input',()=>{this.settings.boost=+this.boost.value/100;this.updateBoostLabel();persist(this.settings);});
     addEventListener('keydown',e=>{
-      if(!safeContext(app)||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.('input,select,textarea,button,[contenteditable]'))return;
+      if(!safeContext(app)||e.ctrlKey||e.altKey||e.metaKey||e.target?.closest?.('input,select,textarea,[contenteditable]'))return;
       const match=Object.keys(this.settings.keys).find(a=>this.settings.keys[a]===e.code);
       if(match||e.code==='KeyX'||e.code==='KeyZ'){
         e.preventDefault();e.stopImmediatePropagation();

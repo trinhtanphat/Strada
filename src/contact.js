@@ -269,7 +269,7 @@ export function roadWidth(d,side,rails){
 }
 export function barrierContact(s,isPlayer=true,rails=s.rails){
   const side=s.l<0?-1:1
-  if(abs(s.l)<1.747)return
+  if(abs(s.l)<1.747&&!s.practiceArea)return
   const width=roadWidth(s.d,side,rails)
   const id=isPlayer?s.carId:s.id
   const v=s.yaw+(!isPlayer&&s.sign<0?PI:0),c=cos(v),r=sin(v)
