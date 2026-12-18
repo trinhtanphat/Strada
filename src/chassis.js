@@ -63,7 +63,9 @@ export function setRatio(s,snap){
 // Longitudinal requests are accelerations before the combined-slip constraint.
 function powertrain(s,cfg,dt){
   const u=s.vel, speed=abs(u), hand=s.hand
-  if(s.reverseHold>.39){
+  const selected=s.trainingDirection==='D'||s.trainingDirection==='R'
+  if(selected)s.reverseHold=!s.wrecked&&s.trainingDirection==='R'?1:0
+  else if(s.reverseHold>.39){
     if(s.throttle>.18||s.brake<.125||s.wrecked)s.reverseHold=0
   }else if(!s.wrecked&&s.brake>.47&&speed<.16&&s.throttle<.05&&hand<.1&&s.d>.04){
     s.reverseHold+=dt
@@ -72,9 +74,9 @@ function powertrain(s,cfg,dt){
   const coupled=s.setRatio(s.wrecked)
   const back=s.gear<0
   const rev=cfg.redline
-  const throttle=back?(s.reverseHold>.39?s.brake:0):s.throttle
-  const brake=s.wrecked ? .845:back?(s.reverseHold<.39?max(.22,s.throttle):0):s.brake
-  s.brakeLight=s.wrecked?1:back?(s.throttle>.18?s.throttle:0):s.brake
+  const throttle=selected?s.throttle:back?(s.reverseHold>.39?s.brake:0):s.throttle
+  const brake=s.wrecked ? .845:selected?s.brake:back?(s.reverseHold<.39?max(.22,s.throttle):0):s.brake
+  s.brakeLight=s.wrecked?1:selected?s.brake:back?(s.throttle>.18?s.throttle:0):s.brake
   s.reverseLight=back&&!s.wrecked?1:0
   const idle=917+sin(8.7*s.time)*27+sin(14.5*s.time)*14+
     s.engineDamage*(sin(31.3*s.time)*65+sin(11.9*s.time)*42)
@@ -205,7 +207,8 @@ export function stepChassis(s,input,dt){
   const beta=atan2(v,max(2.4,speed))
   const course=s.yaw+dir*beta
   const reverse=dir<0
-  const inputMax=min(speed*.887*cfg.lock/cfg.wb,grip*(pilot?1.06:1.2)/max(3,speed))
+  const steerLock=cfg.lock*(s.trainingDirection?clamp(input.trainingSteerGain??1,1,1.2):1)
+  const inputMax=min(speed*.887*steerLock/cfg.wb,grip*(pilot?1.06:1.2)/max(3,speed))
   const preview=curve(s.d+u*(auto ? .138:.103))
   // Timed sectors deliberately leave most of each turn to the driver.
   const feed=auto?1:s.racing?(tour ? .281:.143):(tour ? .889:.436)
@@ -220,11 +223,11 @@ export function stepChassis(s,input,dt){
   const kinematic=atan(cfg.wb*target/max(.61,speed))*dir
   const slipComp=target*speed*.00176*dir
   const rateComp=clamp((target-r)*.098*dir,-.104,.104)
-  const manual=s.angle*cfg.lock
+  const manual=s.angle*steerLock
   const desired=mix(kinematic+slipComp+rateComp,manual,low)
   // The driver can oppose a damaged rack. A fresh tie-rod strike reaches
   // the wheels even when the wreck has no steering input.
-  s.steerDemand=clamp((s.wrecked?0:desired)+ride.rack,-cfg.lock,cfg.lock)
+  s.steerDemand=clamp((s.wrecked?0:desired)+ride.rack,-steerLock,steerLock)
   s.steer=damp(s.steer,s.steerDemand,19.5,dt)
   const sd=sin(s.steer),cd=cos(s.steer)
   const fwdFront=u*cd+(v+a*r)*sd
@@ -289,7 +292,7 @@ export function stepChassis(s,input,dt){
   let nextV=across*c-ahead*sn
   // At walking speed the longitudinal direction is governed by the clutch.
   if(u>=0&&s.gear>0&&nextU<0||u<=0&&s.gear<0&&nextU>0)nextU=0
-  if(speed<.137&&gas<.01&&s.reverseHold<=.39)nextU=0
+  if(speed<.137&&gas<.01&&(s.reverseHold<=.39||s.trainingDirection))nextU=0
   if((s.hand>.73||hand>.78)&&speed<.31)nextU=0
   if(s.wrecked&&speed<.171||s.d===0&&nextU<0)nextU=0
   if(speed<7){

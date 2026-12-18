@@ -349,6 +349,21 @@ export class Renderer {
     this.optics=new Optics(this.mainTarget,this.u)
     this.motion=true
   }
+  driverSignal(car,s){
+    let lamps=car.userData.trainingSignalLamps
+    if(!lamps&&s.trainingSignal&&s.trainingSignal!=='off'){
+      const geo=this.trainingSignalShape??=new T.BoxGeometry(.17,.056,.055)
+      const mat=this.trainingSignalMaterial??=new T.MeshBasicMaterial({color:0xffad31,toneMapped:false})
+      const panel=car.data?.id===1?2.34:2.19
+      const edge=(s.car?.edge??.98)*.89
+      lamps=car.userData.trainingSignalLamps={left:[],right:[]}
+      for(const [side,sign] of [['left',-1],['right',1]])for(const end of [-1,1]){
+        const n=new T.Mesh(geo,mat);n.name='training-signal-'+side;n.position.set(edge*sign,.54,end*panel);n.layers.set(2)
+        n.visible=false;car.add(n);lamps[side].push(n)
+      }
+    }
+    if(lamps)for(const side of ['left','right'])for(const n of lamps[side])n.visible=!!s.trainingBlink&&s.trainingSignal===side
+  }
   updateCar(s,shutter=false){
     const {d,l,vel}=s
     const a=heading(d)+(s.yaw||0)
@@ -356,6 +371,7 @@ export class Renderer {
     this.car.rotation.set(Math.atan(grade(d)),-a,Math.atan(bank(d)),'YXZ')
     const brake=s.brakeLight??s.brake??0,light=Math.max(this.u.under.value,s.lamps||0,this.u.dusk.value*.62,this.u.rainCloud.value*.895)
     this.car.pose(s.rearWheel??s.wheel??0,s.steer||0,s.pitch||0,s.roll||0,s.heave||0,brake,light,s.reverseLight,s.frontWheel,s.ride,shutter?s:null)
+    this.driverSignal(this.car,s)
     setCoat(this.car.params,s)
     this.car.updateAero?.(s)
     this.car.updateMatrixWorld()

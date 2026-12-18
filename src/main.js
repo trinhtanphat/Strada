@@ -19,9 +19,11 @@ import {HUD} from './hud.js'
 import {Menu} from './menu.js'
 import {Duo} from './duo.js'
 import {AudioDirector,tracks} from './audio.js'
+import {TrainingControls} from './training/controls.mjs'
 
 const params=new URLSearchParams(location.search)
 const staging=params.get('test')==='1'
+const trainingMode=!staging&&(params.get('training')==='1'||document.documentElement.dataset.qs3dTraining==='1')
 const canvas=document.getElementById('world')
 const loader=document.getElementById('load')
 const saveKey='strada-passo-sera-1'
@@ -72,6 +74,7 @@ export class Strada {
     this.input=new Input(this)
     this.menu=new Menu(this)
     this.duo=new Duo(this,staging)
+    this.training=trainingMode?new TrainingControls(this):null
     this.hideHud=false
     this.record=false
     this.fps=0
@@ -170,7 +173,7 @@ export class Strada {
     if(!staging)try{localStorage.setItem(saveKey,JSON.stringify(this.prefs))}catch{}
   }
   invalidate(){this.dirty=true}
-  clearInput(){this.pacer.reset();this.input.clear();this.state.request=0;this.step=0;this.last=0;this.resetStats()}
+  clearInput(){this.training?.resetTransient();this.pacer.reset();this.input.clear();this.state.request=0;this.step=0;this.last=0;this.resetStats()}
   resetStats(){this.stats={start:0,count:0,steady:0,seconds:0,fast:0,lag:0}}
   restart(distance=0,mode=this.state.mode){
     this.state.difficulty=this.prefs.difficulty
@@ -400,9 +403,11 @@ export class Strada {
     const s=this.state,g=this.game
     const seconds=this.last?(now-this.last)*.001:0
     this.last=now
-    const input=this.input.read()
+    const rawInput=this.input.read()
+    const input=this.training?.input(rawInput,seconds,now)??rawInput
     if(s.pair)this.duo.tickGate()
     if(g.look.update(input,seconds,!!this.menu.page,this.reducedMotion.matches))this.invalidate()
+    if(this.training)this.training.measure(seconds,now)
     const parked=!s.pair&&!s.time&&!s.started&&!s.autopilot&&s.rain<.01&&
       !input.brake&&!input.hand&&!input.throttle&&!input.turn
     const still=!!this.menu.page||parked||this.duo.locked
