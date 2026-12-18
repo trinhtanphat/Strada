@@ -13,6 +13,7 @@ export const groups=[
     ['dynamic','Adaptive resolution','Adjust resolution while driving to keep the picture moving smoothly.'],
     ['frameLimit','Frame limit','Display follows your screen’s refresh rate.'],
     ['motion','Motion blur','Soften the road and scenery at speed.'],
+    ['sharp','Sharp image','Keep a clearer picture while driving. Uses more GPU power and turns off motion blur while enabled.'],
     ['fps','Show FPS','Display the average frame rate in the corner.'],
     ['fullscreen','Fullscreen','Use the entire screen when supported by the browser.']
   ]],
@@ -53,6 +54,7 @@ export function lockReason(app,key){
   if(event&&['traffic','cinematic'].includes(key)||s.competing&&key==='rival')return s.racing?'Off in trial':'Off in race'
   if(key==='cinematic'&&app.reducedMotion.matches)return 'Reduced motion'
   if(key==='reach'&&app.prefs.steering===1)return 'Slider only'
+  if(key==='motion'&&app.prefs.sharp)return 'Off in Sharp image'
   if(key==='fullscreen'&&document.fullscreenEnabled===false)return 'Unavailable'
   return ''
 }

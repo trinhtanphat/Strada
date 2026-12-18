@@ -263,7 +263,8 @@ export class Renderer {
     this.trails.reset()
     this.force=true
   }
-  setFidelity(view,scale,mirrorScale,adaptive=false){
+  setFidelity(view,scale,mirrorScale,adaptive=false,sharp=false){
+    this.sharp=sharp
     if(view!==this.view){
       this.view=view
       this.nature.view=view
@@ -289,12 +290,12 @@ export class Renderer {
     this.width=Math.max(2,this.canvas.clientWidth);this.height=Math.max(2,this.canvas.clientHeight)
     const ratio=this.width/this.height
     const factor=exportPixels?Math.min(4096/Math.max(this.width,this.height),Math.sqrt(exportPixels/(this.width*this.height))):
-      screenScale(this.width,this.height,devicePixelRatio,this.scale,renderPixelCap(this.view,this.handheld))
+      screenScale(this.width,this.height,devicePixelRatio,this.scale,renderPixelCap(this.view,this.handheld,this.sharp))
     const w=Math.max(2,Math.round(this.width*factor)),h=Math.max(2,Math.round(this.height*factor))
     this.camera.aspect=ratio
     this.camera.updateProjectionMatrix()
     const reconstruct=this.reconstruct!==false&&this.adaptive&&this.view!==profiles[1]&&!exportPixels
-    const [outW,outH]=outputExtent(w,h,this.width,this.height,devicePixelRatio,reconstruct)
+    const [outW,outH]=outputExtent(w,h,this.width,this.height,devicePixelRatio,reconstruct,this.sharp)
     if(this.canvas.width!==outW||this.canvas.height!==outH)this.r.setSize(outW,outH,false)
     this.mainTarget.setSize(w,h)
     const {detail:density}=effectPlan(this.view,this.scale,this.adaptive,exportPixels)

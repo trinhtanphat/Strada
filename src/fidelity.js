@@ -31,7 +31,8 @@ export function pixelBudget(index,adaptive,parked,dynamic=index===0){
 }
 
 // Limit the offscreen buffers on high-DPI handsets, independently of photo export.
-export function renderPixelCap(view,handheld){
+export function renderPixelCap(view,handheld,sharp=false){
+  if(sharp&&view===profiles[0])return handheld?1750000:2600000
   if(handheld&&view===profiles[0])return 1280000
   if(handheld&&view===profiles[1])return 960000
   return view.pixels

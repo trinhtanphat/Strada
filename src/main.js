@@ -27,7 +27,7 @@ const loader=document.getElementById('load')
 const saveKey='strada-passo-sera-1'
 function settings(){
   const p={
-    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
+    sky:0,weather:0,layout:0,difficulty:0,camera:0,car:0,assist:0,gearbox:0,quality:0,dynamic:true,sharp:false,frameLimit:0,traffic:true,hands:true,imperial:true,vibration:false,cinematic:!matchMedia('(prefers-reduced-motion: reduce)').matches,motion:!matchMedia('(prefers-reduced-motion: reduce)').matches,
     steering:0,reach:1,controlSize:1,contrast:1,leftPedals:false,
     muted:false,track:0,rival:0,sfx:.8,music:.38,fps:false,best:0,paints:lineup.map(c=>c.tint),designs:lineup.map(()=>designFor())
   }
@@ -212,19 +212,19 @@ export class Strada {
     this.invalidate()
   }
   quality(){
-    const g=this.game,q=this.prefs.quality
+    const g=this.game,q=this.prefs.quality,sharp=this.prefs.sharp
     const rate=frameRates[this.prefs.frameLimit]||60
-    if(!this.plan||q!==this.plan.profile||rate!==this.plan.rate){
+    if(!this.plan||q!==this.plan.profile||rate!==this.plan.rate||sharp!==this.plan.sharp){
       g.images?.select(q)
-      this.plan=resolutionPlan(profiles[q],g.canvas.clientWidth,g.canvas.clientHeight,devicePixelRatio,rate)
-      Object.assign(this.plan,{profile:q,rate})
+      this.plan=resolutionPlan(profiles[q],g.canvas.clientWidth,g.canvas.clientHeight,devicePixelRatio,rate,sharp)
+      Object.assign(this.plan,{profile:q,rate,sharp})
       this.autoScale=this.plan.initial
       this.cooldown=0
     }
     const {view,scale,mirrorScale,driving}=pixelBudget(q,this.autoScale,this.still,this.prefs.dynamic)
-    if(g.view!==view||g.scale!==scale||g.mirrorScale!==mirrorScale||g.adaptive!==driving){
+    if(g.view!==view||g.scale!==scale||g.mirrorScale!==mirrorScale||g.adaptive!==driving||g.sharp!==sharp){
       this.workTimer?.reset()
-      g.setFidelity(view,scale,mirrorScale,driving)
+      g.setFidelity(view,scale,mirrorScale,driving,sharp)
     }
   }
   applyPrefs(){
@@ -235,7 +235,7 @@ export class Strada {
     s.weather=g.rig.weather=light.weather
     climate(s,light.weather,s.d)
     g.rig.style=style
-    g.camIndex=p.camera;g.motion=p.motion
+    g.camIndex=p.camera;g.motion=p.motion&&!p.sharp
     if(s.pair||!p.cinematic||this.reducedMotion.matches)s.incident=null
     g.cockpit.imperial=!!p.imperial
     g.cockpit.hands=p.hands
