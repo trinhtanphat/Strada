@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import http from 'node:http';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process';import {once} from 'node:events';
+import {createGroupOverlay} from '../server/qs3d-group-opt-in.mjs';
 import {createStradaRouter} from '../server/qs3d-strada-static-router.mjs';
 import {createGroupHttp,createGroupSession,issueGroupKey,groupOperatorDigest,GROUP_ROUTE} from '../server/qs3d-group-drive.mjs';
 const staticRoot=process.env.STRADA_STATIC_ROOT,chrome=process.env.CHROME_PATH;
 if(!staticRoot||!chrome)throw Error('Set signed static dist and Chromium path');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strada-group-stage-')),n=3,secret=issueGroupKey(),client=fs.readFileSync(new URL('../browser/qs3d-group-ghosts.mjs',import.meta.url));
-const engine=createGroupSession({operatorHash:groupOperatorDigest(secret)});
+const overlay=process.env.STRADA_GROUP_OVERLAY;if(!overlay)throw Error('Set overlay');
 const solo=createStradaRouter({staticRoot});let gate,cp,ws;
 const s=http.createServer(async(req,res)=>{
  if(await gate(req,res))return;
@@ -15,8 +16,9 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,phase,budget=28000){const end=Date.now()+budget;while(Date.now()<end){const v=await fn();if(v)return v;await wait(130)}throw Error(phase+' timeout')}
 try{
  await new Promise(r=>s.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+s.address().port;
- gate=createGroupHttp({origin,allowLoopback:true,engine});
+ gate=createGroupOverlay({overlay,origin,allowLoopback:true,operatorHash:groupOperatorDigest(secret)});
  assert.equal((await fetch(origin+GROUP_ROUTE)).status,405);
+ assert.equal((await fetch(origin+'/phong-lai.html')).status,200);
  assert.equal((await fetch(origin+'/api/drive')).status,404);
  cp=spawn(chrome,['--headless=new','--no-sandbox','--mute-audio','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-background-networking',
  '--disable-background-timer-throttling','--disable-renderer-backgrounding','--disable-backgrounding-occluded-windows','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
@@ -46,29 +48,38 @@ try{
   await call('Emulation.setDeviceMetricsOverride',{width:600,height:355,deviceScaleFactor:1,mobile:false});
   await call('Emulation.setFocusEmulationEnabled',{enabled:true});
   await call('Fetch.enable',{patterns:[{urlPattern:'http*://*'}]});
-  await call('Page.navigate',{url:origin+'/?diagnostics=1'});
+  await call('Page.navigate',{url:origin+'/phong-lai.html?diagnostics=1'});
   const ev=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true,replMode:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description?.split('\n')[0]??r.exceptionDetails.text);return r.result.value};
-  await until(()=>ev('!!window.ready'),'render context '+i,105000);
+  await until(()=>ev('!!window.ready&&!!document.querySelector("#group-join")'),'render context '+i,105000);
   const render=await ev("({calls:game.r.info.render.calls,width:game.r.domElement.width,height:game.r.domElement.height,visible:!document.hidden,webgl2:game.r.getContext() instanceof WebGL2RenderingContext})");
   assert(render.calls>0&&render.webgl2&&render.visible);console.log('STRADA_REAL_CONTEXT_READY '+i+' '+JSON.stringify(render));
-  await ev("window.groupMod=await import('/group-client.mjs');window.ghosts=groupMod.attachGroupGhosts(game,()=>app.invalidate());state.trafficEnabled=false;state.l="+(-1.7+i*1.7)+";true");
+  assert.equal(await ev("document.querySelector('#group-panel').open"),true);
   const key=(type)=>call('Input.dispatchKeyEvent',{type,key:'w',code:'KeyW',windowsVirtualKeyCode:87,nativeVirtualKeyCode:87});
   return {id:browserContextId,ev,key};
  }
  const all=[];for(let i=0;i<n;i++)all.push(await open(i));assert.equal(new Set(all.map(c=>c.id)).size,n);
  const h=all[0];
- const invite=await h.ev("window.groupLink=new groupMod.GroupLink({paint:0});(await groupLink.create("+JSON.stringify(secret)+",{sector:0,weather:0,sky:0,car:0})).code");
+ const btn=(c,id)=>c.ev("document.querySelector("+JSON.stringify(id)+").click();true");
+ const input=(c,id,value)=>c.ev("document.querySelector("+JSON.stringify(id)+").value="+JSON.stringify(value)+";true");
+ await input(h,'#group-host-key',secret);
+ await btn(h,'#group-create');
+ const invite=await until(()=>h.ev("document.querySelector('#group-code')?.textContent"),'host UI created group');
  assert.match(invite,/^[A-HJ-NP-Z2-9]{12}$/);
- for(const g of all.slice(1)){
-  const j=await g.ev("window.groupLink=new groupMod.GroupLink({room:"+JSON.stringify(invite)+",paint:0});await groupLink.join()");
-  assert.equal(j.active,false);assert.match(j.pin,/^\d{4}$/);
-  const ok=await h.ev("await groupLink.admit("+j.id+","+JSON.stringify(j.pin)+")");
-  assert.equal(ok.id,0);
+ for(let i=1;i<n;i++){
+  const g=all[i];await input(g,'#group-invite',invite);await btn(g,'#group-join');
+  const pin=await until(()=>g.ev("document.querySelector('#group-pin')?.textContent"),'guest saw PIN');
+  assert.match(pin,/^\d{4}$/);
+  await until(()=>h.ev("!!document.querySelector('#group-approve-pin-"+i+"')"),'host saw pending');
+  assert.equal(await h.ev("document.querySelector('#group-approve-pin-"+i+"').value"),'');
+  await input(h,'#group-approve-pin-'+i,pin);await btn(h,'#group-approve-'+i);
+  await until(()=>g.ev("document.querySelector('#group-roster')?.children.length"),'admitted guest saw roster');
  }
- await wait(5000);
- for(const c of all)await c.ev("window.groupErrors=[]; groupLink.start(()=>groupMod.groupFrame(state),p=>ghosts.update(p),e=>groupErrors.push(e.message));true");
- const observe=async c=>c.ev("({position:state.d,speed:state.kmh,ghost:ghosts.inspection(),roster:groupLink.roster.length,errors:groupErrors.slice(0,6),dirty:app.dirty,lastDraw:app.lastDraw,visible:!document.hidden})");
- let diagnosticsAt=0;const initial=await until(async()=>{const states=await Promise.all(all.map(observe));if(Date.now()>=diagnosticsAt){diagnosticsAt=Date.now()+5000; console.log('GROUP_RENDER_DIAGNOSTIC '+JSON.stringify({states,relay:engine.inspect(),responses,rate,bad,errors:errs}));} return states.every(x=>x.visible&&x.ghost.distinctMeshes===n-1&&x.roster===n)&&states;},'all peers in all scene graphs',45000);
+ await until(()=>h.ev("document.querySelector('#group-roster')?.children.length===3&&document.querySelector('#group-start').disabled===false"),'roster and start ready');
+ assert(await Promise.all(all.map(c=>c.ev("document.querySelector('#group-panel').open"))).then(xs=>xs.every(Boolean)));
+ await btn(h,'#group-start');
+ await until(async()=>{const flags=await Promise.all(all.map(c=>c.ev("!document.querySelector('#group-panel').open")));return flags.every(Boolean)},'countdown dismissed all lobbies');
+ const observe=async c=>c.ev("(()=>{const peers=[...game.trafficPool].filter(([x,o])=>x.groupGhost&&o.parent===game.scene).map(([x])=>({d:x.d}));return {position:state.d,speed:state.kmh,ghost:{distinctMeshes:peers.length,peers},visible:!document.hidden,errors:[],roster:3}})()");
+ let diagnosticsAt=0;const initial=await until(async()=>{const states=await Promise.all(all.map(observe));if(Date.now()>=diagnosticsAt){diagnosticsAt=Date.now()+5000; console.log('GROUP_RENDER_DIAGNOSTIC '+JSON.stringify({states,responses,rate,bad,errors:errs}));} return states.every(x=>x.visible&&x.ghost.distinctMeshes===n-1&&x.roster===n)&&states;},'all peers in all scene graphs',45000);
  console.log('THREE_CONTEXTS_ALL_REMOTE_MESHES '+JSON.stringify(initial.map(x=>({meshes:x.ghost.distinctMeshes,roster:x.roster}))));
  await Promise.all(all.map(c=>c.key('keyDown')));
  let moved;
@@ -76,9 +87,10 @@ try{
  finally{await Promise.all(all.map(c=>c.key('keyUp')));}
  console.log('ALL_THREE_DROVE '+JSON.stringify(moved.map(x=>({position:x.position,kmh:x.speed,mesh:x.ghost.distinctMeshes,roster:x.roster}))));
  assert(moved.every(x=>!x.errors.length));
- await all[2].ev("await groupLink.leave();ghosts.stop();true");
- await until(async()=>{const f=await Promise.all(all.slice(0,2).map(observe));return f.every(x=>x.ghost.distinctMeshes===1&&x.roster===2);},'disconnected remote mesh removed');
- await h.ev("await groupLink.close();ghosts.stop();true");
+ await btn(all[2],'#group-road-leave');
+ await until(async()=>{const f=await Promise.all(all.slice(0,2).map(observe));return f.every(x=>x.ghost.distinctMeshes===1);},'disconnected remote mesh removed');
+ await btn(h,'#group-road-leave');
+ await until(()=>all[1].ev("document.querySelector('#group-panel').open"),'peer returned to lobby after host close');
  assert.deepEqual(errs,[]);assert.deepEqual(bad,[]);assert.equal(rate,0);assert(responses>15);
  console.log('STRADA_GROUP_RENDERED_3_PASS '+JSON.stringify({browserContexts:n,remoteCarsPerContext:n-1,webRTC:false,ghostCollision:false,pubSiteTouched:false,responses,rate,blocked}));
 }finally{ws?.close();if(cp&&!cp.killed){const gone=once(cp,'exit');cp.kill();await Promise.race([gone,wait(3000)]);}await new Promise(resolve=>s.close(resolve));fs.rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150});}

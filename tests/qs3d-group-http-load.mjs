@@ -9,7 +9,7 @@ async function trial(n){
  const members=[issueGroupKey()],h=await req(0,{op:'create',key:members[0],host:operator,setup:{sector:0,car:0,weather:0,sky:0}}),code=h.data.code;
  for(let i=1;i<n;i++){members.push(issueGroupKey());ms+=150;
  const j=await req(i,{op:'join',code,key:members[i],car:0});await req(0,{op:'admit',code,key:members[0],id:j.data.id,pin:j.data.pin});}
- ms+=5000;const revision=(await req(0,{op:'poll',code,key:members[0]})).data.revision;
+ ms+=1000;await req(0,{op:'start',code,key:members[0]});ms+=5000;const revision=(await req(0,{op:'poll',code,key:members[0]})).data.revision;
  let maxP=-1,maxB=0,bytes=0;const t=performance.now();
  for(let seq=1;seq<=10;seq++){ms+=170;const frame=await Promise.all(members.map((key,i)=>req(i,{op:'sync',code,key,revision,frame:{seq,d:Math.floor(i/2)*500+i%2*4,l:i%2}})));
  for(const x of frame){assert.equal(x.data.roster,undefined);maxP=Math.max(maxP,x.data.peers.length);bytes+=x.text.length;maxB=Math.max(maxB,x.text.length)}}

@@ -33,12 +33,12 @@ export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Da
  function drop(s){if(s.id===0){retire();return}unlink(s);room.seats.delete(s.id);room.byKey.delete(s.proof);room.deny.add(s.proof);room.rev++;}
  function expire(ms){if(!room)return;
   const h=room.seats.get(0);if(room.opened+ABSOLUTE<=ms||h.seen+WINDOW<=ms){retire();return;}
-  for(const s of room.seats.values())if(s.id!==0&&s.seen+(s.active?WINDOW:PENDING)<=ms)drop(s);
+  for(const s of room.seats.values())if(s.id!==0&&(s.active?s.seen+WINDOW:s.pendingUntil)<=ms)drop(s);
  }
  function publicSeat(s,ms){return {id:s.id,host:s.id===0,active:s.active,car:s.car,connected:s.seen+WINDOW>ms};}
  function status(s,ms){const body={id:s.id,active:s.active,started:room.started,revision:room.rev,maxSeats,now:ms,setup:room.setup};
   if(!s.active)body.pin=s.pin;
-  if(s.id===0)body.pending=[...room.seats.values()].filter(x=>!x.active).map(x=>({id:x.id,pin:x.pin}));
+  if(s.id===0)body.pending=[...room.seats.values()].filter(x=>!x.active).map(x=>({id:x.id,car:x.car}));
   return body;
  }
  function nearest(s,ms){
@@ -55,7 +55,7 @@ export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Da
  }
  function advance(x,ms,network=null){
   expire(ms=ms??now());
-  if(!x||!key(x.key)||!['create','join','poll','admit','revoke','sync','leave','close'].includes(x.op))return fail(400,'request');
+  if(!x||!key(x.key)||!['create','join','poll','admit','revoke','start','sync','leave','close'].includes(x.op))return fail(400,'request');
   const p=proof(x.key);
   if(x.op==='create'){
    if(!key(x.host)||!crypto.timingSafeEqual(Buffer.from(groupOperatorDigest(x.host),'hex'),secret))return fail(403,'closed');
@@ -63,7 +63,7 @@ export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Da
    const invitation=roomCode(x.key),ch=hash('group/room/'+invitation);
    if(retired.has(ch))return fail(410,'expired');
    if(room){const h=room.seats.get(0);if(h.proof!==p)return fail(409,'busy');h.seen=ms;return answer(200,{...status(h,ms),code:invitation});}
-   const h={id:0,proof:p,active:true,car:x.setup.car,seen:ms,frame:null,cell:null,lastSeq:0,perSecond:0,lastWindow:-1};
+   const h={id:0,proof:p,client:network?crypto.createHmac('sha256',nonce).update('client/'+network).digest('hex'):null,active:true,car:x.setup.car,seen:ms,frame:null,cell:null,lastSeq:0,perSecond:0,lastWindow:-1};
    const {sector,weather,sky,car}=x.setup;room={codeHash:ch,opened:ms,started:0,setup:{sector,weather,sky,car},
     seats:new Map([[0,h]]),byKey:new Map([[p,h]]),deny:new Set,grid:new Map,rev:1,next:1};
    return answer(200,{...status(h,ms),code:invitation});
@@ -77,25 +77,33 @@ export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Da
    const client=network?crypto.createHmac('sha256',nonce).update('client/'+network).digest('hex'):null;
    if(client){const same=[...room.seats.values()].filter(z=>z.client===client);if(same.length>=8||same.filter(z=>!z.active).length>=4)return fail(429,'capacity');}
    if(!Number.isInteger(x.car)||x.car<0||x.car>2)return fail(400,'request');
-   s={id:room.next++,proof:p,client,active:false,car:x.car,seen:ms,pin:pickPin(),frame:null,cell:null,lastSeq:0,perSecond:0,lastWindow:-1};
+   s={id:room.next++,proof:p,client,active:false,car:x.car,seen:ms,pendingUntil:ms+PENDING,pin:pickPin(),pinAttempts:0,frame:null,cell:null,lastSeq:0,perSecond:0,lastWindow:-1};
    room.seats.set(s.id,s);room.byKey.set(p,s);room.rev++;return answer(200,status(s,ms));
   }
   if(!s)return fail(403,'closed');
   const w=Math.floor(ms/1000);if(w!==s.lastWindow){s.lastWindow=w;s.perSecond=0;}if(++s.perSecond>12)return fail(429,'throttle');
   s.seen=ms;
-  if(x.op==='poll')return answer(200,status(s,ms));
+  if(x.op==='poll')return answer(200,{...status(s,ms),...(s.active?{roster:[...room.seats.values()].filter(x=>x.active).map(x=>publicSeat(x,ms))}:{})});
+  if(x.op==='start'){
+   if(s.id!==0)return fail(403,'host');
+   if(room.started)return answer(200,status(s,ms));
+   if([...room.seats.values()].filter(x=>x.active).length<2)return fail(409,'need-players');
+   room.started=ms+4700;room.rev++;return answer(200,status(s,ms));
+  }
   if(x.op==='leave'){drop(s);return answer(200,{closed:true});}
   if(x.op==='close'){if(s.id!==0)return fail(403,'host');retire();return answer(200,{closed:true});}
   if(x.op==='admit'||x.op==='revoke'){
    if(s.id!==0)return fail(403,'host');
    const t=room.seats.get(x.id);if(!t||t.id===0)return fail(404,'seat');
    if(x.op==='revoke'){drop(t);return answer(200,status(s,ms));}
-   if(typeof x.pin!=='string'||x.pin!==t.pin)return fail(403,'pin');
-   if(!t.active){t.active=true;room.rev++;if(!room.started)room.started=ms+4700;}
+   if(!t.active&&t.pinAttempts>=5)return fail(429,'pin-locked');
+   if(typeof x.pin!=='string'||x.pin!==t.pin){if(!t.active)t.pinAttempts++;return fail(403,'pin');}
+   if(!t.active){t.active=true;room.rev++;}
    return answer(200,status(s,ms));
   }
   if(!s.active)return fail(403,'pending');
   if(x.frame!==undefined){
+   if(!room.started)return fail(409,'not-started');
    const f=saneFrame(x.frame);if(!f)return fail(400,'frame');
    if(f.seq<=s.lastSeq)return fail(409,'sequence');
    if(room.started&&ms<room.started&&!f.paused)return fail(409,'countdown');
@@ -124,7 +132,7 @@ async function bounded(req,limit){
   req.on('data',chunk=>{if(done)return;n+=chunk.length;if(n>limit){buf.length=0;finish(null)}else buf.push(chunk)});
   req.once('end',()=>{if(!done)finish(Buffer.concat(buf,n))});req.once('aborted',()=>finish(null));req.once('error',()=>finish(null));});
 }
-export function createGroupHttp({origin,allowLoopback=false,trustTunnelIP=false,engine,now=Date.now}={}){
+export function createGroupHttp({origin,allowLoopback=false,trustTunnelIP=false,engine,draining=()=>false,now=Date.now}={}){
  const canonical=new URL(origin),loop=canonical.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(canonical.hostname);
  if(canonical.origin!==origin||(!loop&&canonical.protocol!=='https:')||(loop&&!allowLoopback)||(!loop&&!trustTunnelIP)||!engine)throw Error('Isolated group HTTP guard not configured');
  const budget=createRateBudgets({ratePerSecond:260,ratePerIP:44,ratePerRoom:260});
@@ -137,7 +145,8 @@ export function createGroupHttp({origin,allowLoopback=false,trustTunnelIP=false,
   if(!budget.allowIP(ip,now())){req.resume();res.setHeader('Retry-After','1');write(res,429,{error:'throttle'});return true;}
   if(!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type']??'')||+req.headers['content-length']>2048){req.resume();write(res,400,{error:'request'});return true;}
   try{const raw=await bounded(req,2048);if(!raw){write(res,413,{error:'request'});return true;}
-   const response=engine.advance(JSON.parse(raw),now(),networkPrefix(ip));write(res,response.status,response.body);}
+   const data=JSON.parse(raw);if(data?.op==='create'&&draining()){write(res,503,{error:'maintenance'});return true;}
+   const response=engine.advance(data,now(),networkPrefix(ip));write(res,response.status,response.body);}
   catch{write(res,400,{error:'request'});}
   return true;
  };

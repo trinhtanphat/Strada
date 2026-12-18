@@ -3,7 +3,7 @@ const rand=()=>{const bytes=crypto.getRandomValues(new Uint8Array(32));return bt
 export class GroupLink{
  constructor({room='',seatKey=rand(),paint=0,base=GROUP_ROUTE}={}){this.room=room;this.key=seatKey;this.paint=paint;this.base=base;this.seq=0;this.rev=-1;this.running=false;this.inflight=false;this.roster=[];}
  async call(op,data={}){
-  const r=await fetch(this.base,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json'},
+  const r=await fetch(this.base,{method:'POST',credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),headers:{'Content-Type':'application/json'},
    body:JSON.stringify({op,key:this.key,code:this.room,...data})});
   const x=await r.json();if(!r.ok)throw Error(x.error??'network');
   if(x.code)this.room=x.code;

@@ -14,6 +14,12 @@ test('operator key required, no cross-room replacement or over-capacity, pending
  assert.equal(g.ask({op:'create',key:issueGroupKey(),host:g.op,setup,replace:true}).status,409);
  assert.equal(g.ask({op:'poll',code:g.invite,key:g.h}).body.pending.length,3);
  assert.equal(g.ask({op:'admit',code:g.invite,key:g.h,id:join.body.id,pin:join.body.pin}).status,200);
+ const pending=a; assert.equal(g.ask({op:'poll',code:g.invite,key:pending.key}).body.roster,undefined);
+ assert.equal(g.ask({op:'poll',code:g.invite,key:g.h}).body.pending.some(x=>'pin'in x),false);
+ assert.equal(g.ask({op:'sync',code:g.invite,key:join.key,frame:{seq:1,d:1,l:0}}).body.error,'not-started');
+ assert.equal(g.ask({op:'start',code:g.invite,key:join.key}).body.error,'host');
+ assert.equal(g.ask({op:'start',code:g.invite,key:g.h}).status,200);
+ assert.equal(g.ask({op:'sync',code:g.invite,key:join.key,frame:{seq:1,d:1,l:0}}).body.error,'countdown');
  const first=g.ask({op:'sync',code:g.invite,key:join.key,frame:{seq:1,d:1,l:0}},5000);assert.equal(first.status,200);assert.equal(first.body.roster.length,2);
  assert.equal(g.ask({op:'sync',code:g.invite,key:join.key,frame:{seq:1,d:2,l:0}}).status,409);
  assert.equal(g.ask({op:'revoke',code:g.invite,key:g.h,id:join.body.id}).status,200);
@@ -24,6 +30,14 @@ test('operator key required, no cross-room replacement or over-capacity, pending
  assert.equal(g.ask({op:'close',code:g.invite,key:g.h}).status,200);
  assert.equal(g.ask({op:'poll',code:g.invite,key:b.key}).status,403);
  assert.equal(g.ask({op:'create',key:g.h,host:g.op,setup}).status,410);
+});
+test('pending expiry does not extend by polling; wrong PIN is bounded',()=>{
+ const g=run(),j=g.issue();const poll={op:'poll',code:g.invite,key:j.key};
+ assert.equal(g.ask(poll,30000).status,200);
+ const bad=j.body.pin==='0000'?'0001':'0000';
+ for(let i=0;i<5;i++)assert.equal(g.ask({op:'admit',code:g.invite,key:g.h,id:j.body.id,pin:bad}).body.error,'pin');
+ assert.equal(g.ask({op:'admit',code:g.invite,key:g.h,id:j.body.id,pin:j.body.pin}).body.error,'pin-locked');
+ assert.equal(g.ask(poll,15001).status,403);
 });
 test('deterministic pending and host idle expiry; rate per seat resets',()=>{
  const g=run();const join=g.issue();
@@ -49,6 +63,7 @@ test('load: many authenticated seats, capped nearby fanout, no roster on ordinar
  for(const n of [4,8,16,32]){
   const g=run(),members=[g.h];
   for(let i=1;i<n;i++){const j=g.issue(i%3);assert.equal(j.status,200);assert.equal(g.ask({op:'admit',code:g.invite,key:g.h,id:j.body.id,pin:j.body.pin},100).status,200);members.push(j.key)}
+  assert.equal(g.ask({op:'start',code:g.invite,key:g.h},1000).status,200);
   g.ask({op:'poll',code:g.invite,key:g.h},6000);
   const revision=g.ask({op:'poll',code:g.invite,key:g.h}).body.revision;
   const start=performance.now();let calls=0,last;

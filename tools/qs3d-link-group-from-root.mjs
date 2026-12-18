@@ -1,0 +1,10 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+const [input,output]=process.argv.slice(2);
+assert(input&&output&&path.resolve(input)!==path.resolve(output),'Specify separate root HTML input/output');
+const html=fs.readFileSync(input,'utf8');
+assert(!html.includes('href="/phong-lai.html"')&&html.includes('id="overlay"')&&html.split('</body>').length===2&&html.split('</head>').length===2,'Expected root shell');
+const style='<style>#qs3d-group-entry{display:none}body:has(#overlay.pause:not([hidden])) #qs3d-group-entry{position:fixed;z-index:84;display:inline-flex;align-items:center;min-height:44px;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));padding:0 .85rem;border-radius:10px;background:#23271d;color:#ffebbb;border:1px solid #d9bf88;font:700 15px system-ui;text-decoration:none}#qs3d-group-entry:focus-visible{outline:3px solid #fff}</style>';
+const link='<a id="qs3d-group-entry" href="/phong-lai.html">Phòng lái nhóm</a>';
+fs.writeFileSync(output,html.replace('</head>',style+'</head>').replace('</body>',link+'</body>'));

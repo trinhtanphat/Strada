@@ -1,0 +1,40 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import http from 'node:http';
+import {createGroupOverlay} from '../server/qs3d-group-opt-in.mjs';
+import {issueGroupKey,groupOperatorDigest} from '../server/qs3d-group-drive.mjs';
+test('explicit overlay and loopback drain protect existing users without exposing any room data',async()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qs3d-group-overlay-')),assets=path.join(dir,'assets'),drainFile=path.join(dir,'local.guard');
+ fs.mkdirSync(assets);
+ for(const n of ['phong-lai.html','assets/qs3d-group-lobby.css','assets/qs3d-group-lobby.mjs','assets/qs3d-group-ghosts.mjs','assets/qs3d-group-game-abcdefabcdef.js'])fs.writeFileSync(path.join(dir,n),'fixture');
+ const op=issueGroupKey(),key=issueGroupKey(),operatorHash=groupOperatorDigest(op);
+ let route;
+ const s=http.createServer(async(q,r)=>{if(!route||!await route(q,r)){const ready=['/api/drive','/tap-lai.html','/tap-quay-dau.html','/direct.html','/'].includes(q.url);r.writeHead(ready?200:404).end(ready?'retained':'')}});
+ try{
+  await new Promise(r=>s.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+s.address().port,activity='/__qs3d_local/group-activity';
+  const get=(sub,headers)=>fetch(origin+sub,{headers});
+  assert.equal((await get('/api/group-drive')).status,404);
+  assert.equal((await get('/phong-lai.html')).status,404);
+  assert.throws(()=>createGroupOverlay({overlay:dir,origin,operatorHash,drainFile}),/HTTP guard/);
+  route=createGroupOverlay({overlay:dir,origin,operatorHash,allowLoopback:true,drainFile});
+  assert.deepEqual(await (await get(activity)).json(),{occupied:0,draining:false});
+  for(const headers of [{'CF-Connecting-IP':'192.0.2.1'},{'X-Forwarded-For':'127.0.0.1'},{'Origin':origin}])assert.equal((await get(activity,headers)).status,404);
+  assert.equal((await get('/local.guard')).status,404);
+  for(const url of ['/api/drive','/tap-lai.html','/tap-quay-dau.html','/direct.html','/'])assert.equal(await (await get(url)).text(),'retained');
+  const send=data=>fetch(origin+'/api/group-drive',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify(data)});
+  const args={op:'create',key,host:op,setup:{car:0,sector:0,weather:0,sky:0}};
+  const code=(await (await send(args)).json()).code;
+  fs.writeFileSync(drainFile,'');
+  assert.deepEqual(await (await get(activity)).json(),{occupied:1,draining:true});
+  assert.equal((await send({op:'create',key:issueGroupKey(),host:op,setup:args.setup})).status,503);
+  assert.equal((await send({op:'poll',key,code})).status,200);
+  assert.equal((await send({op:'close',key,code})).status,200);
+  assert.deepEqual(await (await get(activity)).json(),{occupied:0,draining:true});
+  assert.equal((await send({op:'create',key:issueGroupKey(),host:op,setup:args.setup})).status,503);
+  fs.unlinkSync(drainFile);
+  assert.equal((await send({op:'create',key:issueGroupKey(),host:op,setup:args.setup})).status,200);
+ }finally{await new Promise(r=>s.close(r));fs.rmSync(dir,{recursive:true,force:true})}
+});
