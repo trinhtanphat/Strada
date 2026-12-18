@@ -25,3 +25,8 @@ Before any public change, integrate a clearly separate group menu and optional r
 On the 181 staging host, all 5 group server tests passed. A second transport probe used the loopback HTTP server with staged TEST-NET source headers, 4/8/16/32 independently admitted simulated clients and ten frames apiece: 40/80/160/320 successful POSTs, max 312 JSON bytes/frame in the spread layout, no full roster on ordinary frames. This is a deterministic local run, not Internet capacity or a production auth change.
 
 Actual three-context attempt: all three independent 600×355 WebGL2 Strada scenes finished loading; the group operator/guest admission path executed, but the gate that all contexts display both other vehicles timed out. Do not mark group renderer complete or activate. The rendered fixture has additional sanitized diagnostics for a coordinated retry. Existing public solo and two-seat modes were not touched.
+
+
+### Parked-renderer source regression
+
+Pinned application frame does not call Renderer.draw in stationary/parked mode after its dirty flag clears; its normal two-seat feature marks gameplay active through state.pair. The group preview intentionally never injects a two-seat physics object. It now calls the upstream invalidator on changed peer pose, addition, removal or adapter disposal without rewriting the stock parked gate or redrawing on sequence-only repeat. Deterministic test node --test tests/qs3d-group-ghosts.test.mjs covers parked wake, two distinct same-model meshes, unchanged idle and cleanup. This is a source-based fix while the real three-context retest is pending the exclusively coordinated 181 renderer slot; it is not a live or end-to-end group pass.

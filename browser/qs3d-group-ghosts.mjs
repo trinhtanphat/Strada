@@ -38,9 +38,10 @@ export function groupFrame(state){
 // Ghost-only staging adapter: each peer uses its own traffic-pool mesh, never the
 // two-seat partner cache keyed by model ID. Peer additions are render-only, after
 // physics, and do not feed into collisions, scoring, damage, or replay.
-export function attachGroupGhosts(renderer){
+export function attachGroupGhosts(renderer,invalidate=()=>{}){
  const current=new Map,draw=renderer.draw;
  const value=(f,k)=>Number.isFinite(f[k])?f[k]:0;
+ const visiblyChanged=(a,b)=>!a||['d','l','yaw','steer','brake','rot'].some(k=>Math.abs(value(a,k)-value(b,k))>0.015)||['paused','finished','wrecked'].some(k=>Boolean(a[k])!==Boolean(b[k]));
  function init(id,car,f){
   return {groupGhost:true,groupDriver:id,remote:false,id:car,sign:1,active:true,d:value(f,'d'),l:value(f,'l'),speed:0,sideVel:0,yaw:0,rot:0,delay:0,
    steer:0,brake:0,travel:0,frontWheel:0,rearWheel:0,roll:0,pitch:0,heave:0,tyreDamage:[0,0,0,0],engineDamage:0,repairs:0,tint:tint[id%tint.length]};
@@ -61,14 +62,15 @@ export function attachGroupGhosts(renderer){
  };
  renderer.draw=wrapped;
  return {update(packet){
-  const keep=new Set;
+  const keep=new Set;let redraw=false;
   for(const p of packet.peers??[]){if(!p?.frame||!Number.isInteger(p.id))continue;keep.add(p.id);
    let row=current.get(p.id);if(!row){row={ghost:init(p.id,p.car,p.frame)};current.set(p.id,row);}
-   row.received=performance.now();row.frame=p.frame;
+   redraw ||= visiblyChanged(row.frame,p.frame);row.received=performance.now();row.frame=p.frame;
   }
-  for(const [id] of current)if(!keep.has(id))current.delete(id);
+  for(const [id] of current)if(!keep.has(id)){current.delete(id);redraw=true;}
+  if(redraw)invalidate();
  },inspection(){const actual=new Set;const peers=[];for(const [id,v] of current){const car=renderer.trafficPool.get(v.ghost);
   const rendered=!!car&&car.parent===renderer.scene;if(rendered)actual.add(car);
   peers.push({id,d:v.ghost.d,rendered});}return {peers,distinctMeshes:actual.size};},
- stop(){if(renderer.draw===wrapped)renderer.draw=draw;current.clear();}};
+ stop(){if(renderer.draw===wrapped)renderer.draw=draw;const had=current.size>0;current.clear();if(had)invalidate();}};
 }
