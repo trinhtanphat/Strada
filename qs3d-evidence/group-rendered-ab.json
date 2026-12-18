@@ -1,0 +1,51 @@
+{
+    "fixture":  "tests/qs3d-group-rendered.mjs",
+    "host":  "WIN11-181",
+    "graphics":  "Chromium software WebGL2 600x355",
+    "baseline":  {
+                     "realBrowserContexts":  3,
+                     "result":  "remote meshes gate timed out",
+                     "commit":  "082290ec12fe09501244fac25f9d3087888f000f"
+                 },
+    "treatment":  {
+                      "staticHttpErrors":  0,
+                      "hostClosed":  true,
+                      "result":  "pass",
+                      "rateThrottles":  0,
+                      "apiResponses":  408,
+                      "externalBlocked":  0,
+                      "remoteMovement":  true,
+                      "remoteMeshCountEach":  2,
+                      "jsRuntimeErrors":  0,
+                      "drivers":  {
+                                      "value":  [
+                                                    {
+                                                        "position":  3.4433173636744177,
+                                                        "kmh":  31.515442707427294,
+                                                        "mesh":  2,
+                                                        "roster":  3
+                                                    },
+                                                    {
+                                                        "position":  3.462638386957951,
+                                                        "kmh":  31.571283308632516,
+                                                        "mesh":  2,
+                                                        "roster":  3
+                                                    },
+                                                    {
+                                                        "position":  3.4752262723263105,
+                                                        "kmh":  31.552578958835124,
+                                                        "mesh":  2,
+                                                        "roster":  3
+                                                    }
+                                                ],
+                                      "Count":  3
+                                  },
+                      "ghostCollision":  false,
+                      "groups":  1,
+                      "commit":  "222ea9e15d090399ab99be9f2094f9f55a2e9b17",
+                      "guestDepartureRemovedOnBothRemaining":  true,
+                      "webRTC":  false
+                  },
+    "productionTouched":  false,
+    "scope":  "Three actual WebGL clients only. 4/8/16/32 fake load is separate."
+}

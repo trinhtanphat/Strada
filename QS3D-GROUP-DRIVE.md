@@ -30,3 +30,11 @@ Actual three-context attempt: all three independent 600×355 WebGL2 Strada scene
 ### Parked-renderer source regression
 
 Pinned application frame does not call Renderer.draw in stationary/parked mode after its dirty flag clears; its normal two-seat feature marks gameplay active through state.pair. The group preview intentionally never injects a two-seat physics object. It now calls the upstream invalidator on changed peer pose, addition, removal or adapter disposal without rewriting the stock parked gate or redrawing on sequence-only repeat. Deterministic test node --test tests/qs3d-group-ghosts.test.mjs covers parked wake, two distinct same-model meshes, unchanged idle and cleanup. This is a source-based fix while the real three-context retest is pending the exclusively coordinated 181 renderer slot; it is not a live or end-to-end group pass.
+
+
+### A/B result: real rendered group
+
+A (082290ec12fe09501244fac25f9d3087888f000f) loaded all three 600×355 Chromium WebGL2 scenes but timed out waiting for two distinct remote scene meshes per context. B (222ea9e15d090399ab99be9f2094f9f55a2e9b17), using identical immutable Strada static files and loopback staging origin, passed after enabling parked-scene invalidation.
+
+B: all three authenticated clients were admitted to the same room, rendered both other same-model cars as independent meshes, drove 3.44–3.48 m at 31.5–31.6 km/h, observed peer movement and removed a departing peer from both remaining rosters/scenes. Host closed the group. 408 successful relay calls, zero rate throttles, external network requests, static HTTP errors or JS Runtime errors. Browser subprocesses and temporary staging state closed. This is three software WebGL2 contexts on 181, not three physical devices; 4/8/16/32 remain simulated transport only. Optional WebRTC, competitive scoring, group collisions, public lobby and production release were not part of this pass.
+
