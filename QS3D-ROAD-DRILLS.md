@@ -9,3 +9,11 @@ The caller opts in by creating the evaluator and supplying validated monotonic t
 
 `node --test tests/road-drills.test.mjs`
 
+
+## Integrating a real authored course
+
+`attachRoadDrillHUD({container,eventTarget:window,course,readOccupancy})` is optional. The controls branch emits actual simulator telemetry (`elapsedMs,speedKph,signal,parkingBrake,headingRad,worldX,worldZ,roadDistanceM,lateralM,gear,transmission,movingReverse`). The bridge advances only through authored rectangular gates and an ordered crossing, not from buttons or guessed time. Stock heading sign is negative for left given upstream `direction=(sin(heading), grade, -cos(heading))`. The original route provides signed lateral offsets and metre chainage, with 4.25 m pavement half-width; that narrow stock road is not automatically treated as a safe training bay.
+
+Required gate IDs: `start`, `left-turn`, `speed-zone`, `uturn`, `stop`. A gate defines `{id,fromM,toM,minLateralM,maxLateralM,direction}`; start uses 0, others +1/-1 for forward/backward chainage entry. The U-turn gate has an explicit `occupancyAreaId`. The connector accepts only a complete, fresh simulator occupancy record `{kind:'traffic-snapshot',coverage:'complete',areaId,sampledAtMs,vehicleCount}` scoped to that authored bay. Do not mount over an unreviewed stock segment or substitute a driver's key press, a guessed interval, a stale sample, or a fabricated constant for actual occupancy. Telemetry gaps, geofence misses and jumps cannot advance a checkpoint. Without an authored, properly wide empty bay or actual occupancy adapter, leave that part visibly ungraded.
+
+`node --test tests/road-drills.test.mjs tests/road-course-hud.test.mjs` exercises a synthetic 0–30 m fixture only, not the stock map. With `CHROME_PATH` set, `node tests/road-course-hud-browser.mjs` checks the genuine DOM/event entry and missing-data copy in Chromium, also with synthetic telemetry. No route has been integrated into the public site and neither test is a rendered road-practice drive.

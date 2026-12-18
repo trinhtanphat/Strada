@@ -82,6 +82,7 @@ export function createRoadDrill(options){
      p.heading+=yaw;
      if(s.speedKph>c.maneuverMaxKph)fail(p,'maneuver-too-fast');
      if(s.safeGap===false)fail(p,'unsafe-gap');
+     if(p.id==='uturn'&&s.safeGap===undefined)fail(p,'occupancy-data-missing');
      const needed=(p.id==='uturn'?c.uturnMinDeg:c.turnMinDeg)*DEG;
      if(p.heading>=needed&&p.notes.size===0)p.completed=true;
     }
