@@ -18,3 +18,10 @@ Verification on isolated WIN11-181:
 The rendered harness takes CHROME_PATH and STRADA_STATIC_ROOT (immutable existing packed Strada dist); it never modifies that dist or starts a public listener. It shares one browser process via three independent contexts, sequentially warms Strada scenes, checks separate geometries for peers with the same car choice, and tests departure cleanup. It uses an ephemeral independent operator key in memory with no console or URL echo. Do not run GPU-heavy jobs alongside the rendered fixture. No keys, DBs, footage or runtime assets are included in Git.
 
 Before any public change, integrate a clearly separate group menu and optional route, keep solo and existing two-seat direct fallback, test a real network run at intended capacity/latency, measure WebGL mesh/FPS budgets across hardware and phone, and decide whether to support group collision/authoritative race scoring. Do not describe two-person stock compatibility or simulated 32 seats as infinite capacity.
+
+
+## Independent load and rendered check outcome
+
+On the 181 staging host, all 5 group server tests passed. A second transport probe used the loopback HTTP server with staged TEST-NET source headers, 4/8/16/32 independently admitted simulated clients and ten frames apiece: 40/80/160/320 successful POSTs, max 312 JSON bytes/frame in the spread layout, no full roster on ordinary frames. This is a deterministic local run, not Internet capacity or a production auth change.
+
+Actual three-context attempt: all three independent 600×355 WebGL2 Strada scenes finished loading; the group operator/guest admission path executed, but the gate that all contexts display both other vehicles timed out. Do not mark group renderer complete or activate. The rendered fixture has additional sanitized diagnostics for a coordinated retry. Existing public solo and two-seat modes were not touched.

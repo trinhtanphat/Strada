@@ -68,7 +68,7 @@ try{
  await wait(5000);
  for(const c of all)await c.ev("window.groupErrors=[]; groupLink.start(()=>groupMod.groupFrame(state),p=>ghosts.update(p),e=>groupErrors.push(e.message));true");
  const observe=async c=>c.ev("({position:state.d,speed:state.kmh,ghost:ghosts.inspection(),roster:groupLink.roster.length,errors:groupErrors,visible:!document.hidden})");
- const initial=await until(async()=>{const states=await Promise.all(all.map(observe));return states.every(x=>x.visible&&x.ghost.distinctMeshes===n-1&&x.roster===n)&&states;},'all peers in all scene graphs',45000);
+ let diagnosticsAt=0;const initial=await until(async()=>{const states=await Promise.all(all.map(observe));if(Date.now()>=diagnosticsAt){diagnosticsAt=Date.now()+5000; console.log('GROUP_RENDER_DIAGNOSTIC '+JSON.stringify({states,relay:engine.inspect(),responses,rate,bad,errors:errs}));} return states.every(x=>x.visible&&x.ghost.distinctMeshes===n-1&&x.roster===n)&&states;},'all peers in all scene graphs',45000);
  console.log('THREE_CONTEXTS_ALL_REMOTE_MESHES '+JSON.stringify(initial.map(x=>({meshes:x.ghost.distinctMeshes,roster:x.roster}))));
  await Promise.all(all.map(c=>c.key('keyDown')));
  let moved;
