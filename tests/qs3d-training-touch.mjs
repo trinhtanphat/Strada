@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'vite';
+import {chromium} from 'playwright';
+const exe=process.env.CHROMIUM_EXE;
+assert.ok(exe);
+const server=await createServer({appType:'custom',server:{host:'127.0.0.1',port:28526,strictPort:true}});
+server.middlewares.use((q,p,n)=>{
+ if(q.url!=='/qa-training-touch')return n();
+ p.setHeader('Content-Type','text/html; charset=utf-8');
+ p.end('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1"></head><body><main id="hud"></main><script type="module">import "/src/controls.css";import {TrainingControls} from "/src/training/controls.mjs";import {Drive,TICK} from "/src/drive.js";import {Input} from "/src/input.js";import {touchLayout,setTouch} from "/src/touch.js";const prefs={reach:1,controlSize:1,contrast:1,steering:0,gearbox:0};const state=new Drive(()=>{});state.reset(105);state.traffic=[];const hud=document.querySelector("#hud");hud.innerHTML=touchLayout();setTouch(hud,prefs);const app={state,prefs,ready:true,menu:{page:null},audio:{start(){}},invalidate(){},action(a){if(a==="upshift"||a==="downshift")state.paddle(a==="upshift"?1:-1);}};const input=new Input(app),t=new TrainingControls(app);window.qa={app,input,t,state};setInterval(()=>{const values=t.input(input.read(),TICK,performance.now());state.tick(values,TICK);},TICK*1000);</script></body></html>');
+});
+await server.listen();
+const browser=await chromium.launch({executablePath:exe,headless:true,args:['--disable-gpu','--disable-software-rasterizer','--no-sandbox']});
+try{
+ const ctx=await browser.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,isMobile:true,hasTouch:true});
+ const page=await ctx.newPage();const errs=[];page.on('pageerror',e=>errs.push(e.message));
+ await page.goto('http://127.0.0.1:28526/qa-training-touch');
+ await page.waitForFunction(()=>window.qa&&!qa.t.root.hidden);
+ const panel=page.locator('.qs3d-training'),wheel=panel.locator('[data-wheel]'),gas=panel.locator('[data-hold=throttle]'),brake=panel.locator('[data-hold=brake]');
+ assert.ok(await page.evaluate(()=>matchMedia('(pointer:coarse)').matches));
+ assert.ok(await gas.isVisible()&&await brake.isVisible());assert.equal(await page.locator('#hud #touch').isVisible(),false);
+ const points=await Promise.all([wheel,gas,brake].map(async el=>{const b=await el.boundingBox();return {...b,cx:Math.round(b.x+b.width/2),cy:Math.round(b.y+b.height/2)};}));
+ const [w,g,b]=points,r=Math.floor(w.width*.33);
+ assert.ok(g.height>=44&&b.height>=44);
+ assert.ok(g.x>w.x+w.width);
+ const p=await panel.boundingBox();assert.ok(p.height<844*.24);
+ await panel.locator('[data-a=reverse]').tap();
+ const cd=await ctx.newCDPSession(page);
+ const ev=(type,touchPoints)=>cd.send('Input.dispatchTouchEvent',{type,touchPoints});
+ await ev('touchStart',[{x:w.cx,y:w.cy-r,id:0}]);
+ await ev('touchMove',[{x:w.cx+r,y:w.cy,id:0}]);
+ await ev('touchStart',[{x:w.cx+r,y:w.cy,id:0},{x:g.cx,y:g.cy,id:1}]);
+ await page.waitForFunction(()=>qa.t.wheel>.55&&qa.input.values.throttle>.9&&qa.state.vel<-.26&&qa.state.gear===-1&&qa.state.steer>.04);
+ const back=await page.evaluate(()=>({speed:qa.state.kmh,angle:qa.state.steer,d:qa.state.d}));
+ await ev('touchEnd',[]);
+ await page.waitForFunction(()=>qa.t.wheel===0&&qa.input.values.throttle===0);
+ await ev('touchStart',[{x:b.cx,y:b.cy,id:0}]);
+ await page.waitForFunction(()=>qa.state.kmh<=.25&&qa.state.brakeLight>.8);
+ await ev('touchEnd',[]);
+ assert.deepEqual(errs,[]);
+ console.log(JSON.stringify({panelHeight:p.height,pedalHeights:[g.height,b.height],back,multitouch:2,brakeStopped:true}));
+ console.log('PORTRAIT_NATIVE_PEDALS_MULTI_TOUCH_PASS');
+}finally{await browser.close();await server.close();}
