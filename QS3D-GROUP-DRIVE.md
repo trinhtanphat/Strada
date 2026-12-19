@@ -29,3 +29,6 @@ Before restarting a release with groups enabled, create the zero-byte drain file
     node tests/qs3d-group-rendered.mjs
 
 The renderer fixture requires CHROME_PATH, STRADA_STATIC_ROOT and STRADA_GROUP_OVERLAY of an isolated candidate; it uses ephemeral local ports/credentials and separate Chromium contexts. Don't run it alongside another software-renderer job. Use the public origin only after authorization and after testing final combined coverage.
+## Optional larger room (QS3D on 181)
+
+Set STRADA_GROUP_DRIVE_MAX_SEATS=64 in the group origin process to opt in to 64 seats including the host. Valid settings are 2–64; unset remains 32. Validate configuration in the normal release process before switching an idle service. This does not create unlimited rooms or players: the service still accepts one host-operated room, requires guest PIN approval, and renders up to eight nearby cars per participant. The 64-seat profile allows at most 400 group requests/s globally while retaining 44 requests/s per IP, existing per-seat/NAT limits and the 2 KB body bound. The ordinary solo and Private Drive routes are unchanged.

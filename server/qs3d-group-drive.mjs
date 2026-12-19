@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import {isIP} from 'node:net';
 import {privateDriveClientIP,createRateBudgets} from './qs3d-private-drive.mjs';
 export const GROUP_ROUTE='/api/group-drive';
+export function configuredGroupSeats(value='32'){
+ if(typeof value!=='string'||!/^(?:[2-9]|[1-5]\d|6[0-4])$/.test(value))throw Error('Group capacity must be an integer from 2 to 64');
+ return Number(value);
+}
 const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',K=/^[A-Za-z0-9_-]{43}$/,C=/^[A-HJ-NP-Z2-9]{12}$/,H=/^[0-9a-f]{64}$/;
 const WINDOW=120000,ABSOLUTE=7200000,PENDING=45000,NEAR=285,CELL=160;
 const hash=x=>crypto.createHash('sha256').update(x).digest('hex');
@@ -117,7 +121,7 @@ export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Da
   if(x.revision!==room.rev)body.roster=[...room.seats.values()].filter(x=>x.active).map(x=>publicSeat(x,ms));
   return answer(200,body);
  }
- return {advance,expire,inspect(){return {...metrics,size:room?.seats.size??0,gridCells:room?.grid.size??0};}};
+ return {advance,expire,maxSeats,inspect(){return {...metrics,size:room?.seats.size??0,gridCells:room?.grid.size??0};}};
 }
 function networkPrefix(ip){
  if(/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(ip))return ip;
@@ -136,7 +140,10 @@ async function bounded(req,limit){
 export function createGroupHttp({origin,allowLoopback=false,trustTunnelIP=false,engine,draining=()=>false,now=Date.now}={}){
  const canonical=new URL(origin),loop=canonical.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(canonical.hostname);
  if(canonical.origin!==origin||(!loop&&canonical.protocol!=='https:')||(loop&&!allowLoopback)||(!loop&&!trustTunnelIP)||!engine)throw Error('Isolated group HTTP guard not configured');
- const budget=createRateBudgets({ratePerSecond:260,ratePerIP:44,ratePerRoom:260});
+ // Each 210 ms browser loop generates at most 5 requests per second. Scale only
+ // this bounded service allowance, leave per-network and per-seat limits intact.
+ const roomAllowance=Math.max(260,configuredGroupSeats(String(engine.maxSeats??32))*6+16);
+ const budget=createRateBudgets({ratePerSecond:roomAllowance,ratePerIP:44,ratePerRoom:roomAllowance});
  return async(req,res)=>{
   if(new URL(req.url,'http://127.0.0.1').pathname!==GROUP_ROUTE)return false;
   if(req.method!=='POST'){req.resume();res.setHeader('Allow','POST');write(res,405,{error:'method'});return true;}
