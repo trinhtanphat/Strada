@@ -1,0 +1,69 @@
+{
+  "artifacts": {
+    "tap-dung-truoc-vach.html": "2c01aa61571ff4d27c5476582d4d03bc117dc2c0b689cd97497ab4d23c64fd88",
+    "assets/tap-dung-truoc-vach-KtrvHEuH.js": "d7c5509ca23d63e100804b4d84220acf71453c133acbf23505dc69eb7582fb57"
+  },
+  "outcomes": [
+    {
+      "input": "keyboard",
+      "scene": {
+        "draws": 90,
+        "hasContext": true,
+        "window": [
+          790,
+          510
+        ],
+        "failureHidden": true,
+        "localStorageKeyCount": 0
+      },
+      "end": {
+        "speed": "0 km/h",
+        "gap": 2.3,
+        "result": "Đã thực hiện: dừng đúng vị trí, giữ xe đứng yên và gài phanh tay.",
+        "draws": 7676,
+        "storage": 0
+      },
+      "network": [
+        [
+          "/tap-dung-truoc-vach.html",
+          200
+        ],
+        [
+          "/assets/tap-dung-truoc-vach-KtrvHEuH.js",
+          200
+        ]
+      ]
+    },
+    {
+      "input": "touch",
+      "scene": {
+        "draws": 90,
+        "hasContext": true,
+        "window": [
+          390,
+          844
+        ],
+        "failureHidden": true,
+        "localStorageKeyCount": 0
+      },
+      "end": {
+        "speed": "0 km/h",
+        "gap": 1.8,
+        "result": "Đã thực hiện: dừng đúng vị trí, giữ xe đứng yên và gài phanh tay.",
+        "draws": 8445,
+        "storage": 0
+      },
+      "network": [
+        [
+          "/tap-dung-truoc-vach.html",
+          200
+        ],
+        [
+          "/assets/tap-dung-truoc-vach-KtrvHEuH.js",
+          200
+        ]
+      ]
+    }
+  ],
+  "engine": "Chromium WebGL2 SwiftShader, isolated loopback, no physical iPhone or FPS claims"
+}

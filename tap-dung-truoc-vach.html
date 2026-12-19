@@ -1,0 +1,30 @@
+<!doctype html><html lang="vi"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Strada • Tập dừng trước vạch</title><link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:#22353b;color:#eff5f0;font:15px system-ui}#world{display:block;width:100%;height:100%;touch-action:none}
+header,.panel,#control,#paused,#failure{position:fixed;z-index:2;background:#14272eea;border:1px solid #78929a;border-radius:10px;padding:8px}
+header{top:max(6px,env(safe-area-inset-top));left:8px;right:8px;display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap}
+header h1{font-size:18px;margin:0}header small{display:block;max-width:295px}
+nav{display:flex;flex-wrap:wrap;gap:5px}
+button,a{display:inline-grid;place-items:center;min-height:42px;padding:6px 8px;font:600 13px system-ui;color:#fff;background:#304854;border:1px solid #879ca3;border-radius:7px;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:3px solid #ffce64}
+.panel{left:8px;bottom:max(110px,calc(env(safe-area-inset-bottom) + 106px));width:min(400px,calc(100% - 16px));padding:7px 9px}
+#status,#notice{font-size:13px;line-height:1.28;margin:2px 0}#notice:empty{display:none}
+#status[data-phase="done"]{color:#b0ff9f}#status[data-phase="line"],#status[data-phase="barrier"]{color:#ffb19e}#speed{font-weight:700}
+#control{left:8px;right:8px;bottom:max(6px,env(safe-area-inset-bottom));display:flex;gap:6px;justify-content:space-between;align-items:center}
+#control div{display:flex;gap:4px}#control button{touch-action:none;min-width:42px;min-height:44px;user-select:none}
+#control .pressed,#control button[aria-pressed=true]{background:#ffd476;color:#181e21}
+#paused,#failure{left:50%;top:45%;transform:translate(-50%,-50%);max-width:86vw;text-align:center;z-index:3}
+#failure{background:#512e24}
+@media(max-width:520px){header small{font-size:11px}header h1{font-size:15px}header nav{max-width:100%}nav button,nav a{min-height:34px}.panel{bottom:max(70px,calc(env(safe-area-inset-bottom) + 70px))}}
+</style></head><body>
+<canvas id="world" aria-label="Bãi 3D tập dừng trước vạch"></canvas>
+<header><div><h1>Tập dừng trước vạch</h1><small>Bãi riêng. Không tính giờ/km DAT hoặc thay bài thi chính thức.</small></div>
+<nav><button id="camera">Góc nhìn</button><button id="pause">Tạm dừng</button><button id="reset">Làm lại</button><a href="./tap-lai.html">Tập lái</a></nav></header>
+<aside class="panel" aria-label="Hướng dẫn luyện tập"><output id="speed">0 km/h</output> · Cách vạch <output id="distance">—</output> m<p id="status" aria-live="polite">Đang tải bài tập.</p><p id="notice" aria-live="polite"></p>
+<small>Vạch vàng nhắc phanh. Dừng trước vạch trắng trong làn phải; giữ phanh chân đến khi có hướng dẫn gài phanh tay. Bàn phím: W/S, A/D, K phanh tay.</small></aside>
+<div id="control" aria-label="Điều khiển"><div><button data-hold="left" aria-label="Lái trái">←</button><button data-hold="right" aria-label="Lái phải">→</button></div>
+<button id="parking" aria-pressed="true">Nhả phanh tay</button>
+<div><button data-hold="brake">Phanh</button><button data-hold="throttle">Ga</button></div></div>
+<p id="paused" hidden>Bài tập đang tạm dừng.</p><p id="failure" hidden>Không tải được bãi tập 3D. Hãy mở lại hoặc vào mục Tập lái.</p>
+<script type="module" src="/src/training/controlled-stop-app.mjs"></script></body></html>
