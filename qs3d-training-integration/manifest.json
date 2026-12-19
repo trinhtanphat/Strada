@@ -1,0 +1,31 @@
+{
+  "baseTraining": "749b76073bf3c972f9084f9fe579e416a66576bc",
+  "baseHosting": "f593c56fede771f740094affe6ce3f805ada5344",
+  "sourceFiles": {
+    "src/main.js": {
+      "prior": "a5a4e750cd2228f7e89c2f06c3ea5166a88015cbcb837223e91d614ecf69d76f",
+      "current": "9817f33e927dcedf502aa12baa30490c326eb4e6ad29a7bc82b6b26d1c841cbc"
+    },
+    "src/training/controls.mjs": {
+      "prior": "fd41e3d32f670ff54d3ee06561d3fcba61523dc9c589d792f5f1298e97c8654c",
+      "current": "bf8012a86ed3c0f43bbd02ec027381dd695fbea505da8c9de9cb794771eb351a"
+    },
+    "src/training/in-game-stop.mjs": {
+      "prior": null,
+      "current": "1aa7d5111660c722619d661ffa60e23c323816638c7fcad674e920e945e5d021"
+    },
+    "tests/integrated-stop.test.mjs": {
+      "prior": null,
+      "current": "4006b6400bd57ec69a8c2493f994344fb0cc8a3b0ac8a277103bdded4eb9d3ef"
+    }
+  },
+  "artifacts": {
+    "entry": "index-CvRO_Ar5.js",
+    "css": "index-K8qx86WQ.css",
+    "unchangedPracticeShellFields": true,
+    "html": "73b53fef377bed51ca4d2a962c95b46da007b9983c948a56261a126ffdd577ea",
+    "bundle": "eecae826bf62e3fdf0c5d306c51173acd4a9bd33c8bd292bbdb8a356af8f6668",
+    "oldHtml": "c35413dd1db82d77ef71543b98028a97969dd1198830a0f838900cb2836d03fb"
+  },
+  "legacyAliasSha": "d5f0432eb9fd41931bfc1205a3e44aac0eedda09601ab80ef3c8b10484bb01d7"
+}
