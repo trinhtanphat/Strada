@@ -2,9 +2,13 @@ import crypto from 'node:crypto';
 import {isIP} from 'node:net';
 import {privateDriveClientIP,createRateBudgets} from './qs3d-private-drive.mjs';
 export const GROUP_ROUTE='/api/group-drive';
-export function configuredGroupSeats(value='32'){
- if(typeof value!=='string'||!/^(?:[2-9]|[1-5]\d|6[0-4])$/.test(value))throw Error('Group capacity must be an integer from 2 to 64');
+const DEFAULT_SEATS=32,MAX_SEATS=128,MAX_HTTP_PER_SECOND=400;
+export function configuredGroupSeats(value=String(DEFAULT_SEATS)){
+ if(typeof value!=='string'||!(/^(?:[2-9]|[1-9]\d|1[01]\d|12[0-8])$/).test(value))throw Error('Group capacity must be an integer from 2 to 128');
  return Number(value);
+}
+export function configuredGroupHttpBudget(seats){
+ return Math.min(MAX_HTTP_PER_SECOND,Math.max(260,configuredGroupSeats(String(seats))*6+16));
 }
 const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789',K=/^[A-Za-z0-9_-]{43}$/,C=/^[A-HJ-NP-Z2-9]{12}$/,H=/^[0-9a-f]{64}$/;
 const WINDOW=120000,ABSOLUTE=7200000,PENDING=45000,NEAR=285,CELL=160;
@@ -24,10 +28,11 @@ function saneFrame(x){
  for(const b of ['paused','finished','wrecked'])f[b]=x[b]===true;
  return f;
 }
-export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Date.now}={}){
- if(typeof operatorHash!=='string'||!H.test(operatorHash)||!Number.isInteger(maxSeats)||maxSeats<2||maxSeats>64||
+export function createGroupSession({operatorHash,maxSeats=DEFAULT_SEATS,maxVisible=8,now=Date.now}={}){
+ if(typeof operatorHash!=='string'||!H.test(operatorHash)||!Number.isInteger(maxSeats)||maxSeats<2||maxSeats>MAX_SEATS||
   !Number.isInteger(maxVisible)||maxVisible<1||maxVisible>12)throw Error('Invalid isolated group configuration');
  const secret=Buffer.from(operatorHash,'hex'),nonce=crypto.randomBytes(32);
+ const acceptsPace=x=>maxSeats<=64||x.pacing==='paced-128-v1';
  let room=null;const retired=new Set;
  const metrics={queries:0,candidates:0,maxCandidates:0,maxVisible:0};
  const roomCode=hostKey=>Array.from(crypto.createHmac('sha256',nonce).update('room/'+hostKey).digest().subarray(0,12),b=>A[b&31]).join('');
@@ -65,6 +70,7 @@ export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Da
   if(x.op==='create'){
    if(!key(x.host)||!crypto.timingSafeEqual(Buffer.from(groupOperatorDigest(x.host),'hex'),secret))return fail(403,'closed');
    if(!spec(x.setup))return fail(400,'request');
+   if(!acceptsPace(x))return fail(409,'refresh');
    const invitation=roomCode(x.key),ch=hash('group/room/'+invitation);
    if(retired.has(ch))return fail(410,'expired');
    if(room){const h=room.seats.get(0);if(h.proof!==p)return fail(409,'busy');h.seen=ms;return answer(200,{...status(h,ms),code:invitation});}
@@ -77,6 +83,7 @@ export function createGroupSession({operatorHash,maxSeats=32,maxVisible=8,now=Da
   if(room.deny.has(p))return fail(403,'revoked');
   let s=room.byKey.get(p);
   if(x.op==='join'){
+   if(!acceptsPace(x))return fail(409,'refresh');
    if(s){s.seen=ms;return answer(200,status(s,ms));}
    if(room.seats.size>=maxSeats||room.deny.size>=maxSeats*4)return fail(429,'capacity');
    const client=network?crypto.createHmac('sha256',nonce).update('client/'+network).digest('hex'):null;
@@ -140,9 +147,9 @@ async function bounded(req,limit){
 export function createGroupHttp({origin,allowLoopback=false,trustTunnelIP=false,engine,draining=()=>false,now=Date.now}={}){
  const canonical=new URL(origin),loop=canonical.protocol==='http:'&&['127.0.0.1','localhost','[::1]'].includes(canonical.hostname);
  if(canonical.origin!==origin||(!loop&&canonical.protocol!=='https:')||(loop&&!allowLoopback)||(!loop&&!trustTunnelIP)||!engine)throw Error('Isolated group HTTP guard not configured');
- // Each 210 ms browser loop generates at most 5 requests per second. Scale only
- // this bounded service allowance, leave per-network and per-seat limits intact.
- const roomAllowance=Math.max(260,configuredGroupSeats(String(engine.maxSeats??32))*6+16);
+ // Keep the established production-wide 400/s ceiling even for larger rooms.
+ // The large-room browser paces guest sync at 520ms and retains host control.
+ const roomAllowance=configuredGroupHttpBudget(engine.maxSeats??DEFAULT_SEATS);
  const budget=createRateBudgets({ratePerSecond:roomAllowance,ratePerIP:44,ratePerRoom:roomAllowance});
  return async(req,res)=>{
   if(new URL(req.url,'http://127.0.0.1').pathname!==GROUP_ROUTE)return false;

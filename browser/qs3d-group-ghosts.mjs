@@ -1,4 +1,8 @@
 export const GROUP_ROUTE='/api/group-drive';
+const USUAL_SYNC_MS=210,LARGE_GUEST_SYNC_MS=520;
+export function groupSyncDelay(id,maxSeats){
+ return Number.isInteger(id)&&id>0&&Number.isInteger(maxSeats)&&maxSeats>64&&maxSeats<=128?LARGE_GUEST_SYNC_MS:USUAL_SYNC_MS;
+}
 const rand=()=>{const bytes=crypto.getRandomValues(new Uint8Array(32));return btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'')};
 export class GroupLink{
  constructor({room='',seatKey=rand(),paint=0,base=GROUP_ROUTE}={}){this.room=room;this.key=seatKey;this.paint=paint;this.base=base;this.seq=0;this.rev=-1;this.running=false;this.inflight=false;this.roster=[];}
@@ -8,12 +12,13 @@ export class GroupLink{
   const x=await r.json();if(!r.ok)throw Error(x.error??'network');
   if(x.code)this.room=x.code;
   if(Number.isInteger(x.id))this.id=x.id;
+  if(Number.isInteger(x.maxSeats)&&x.maxSeats>=2&&x.maxSeats<=128)this.maxSeats=x.maxSeats;
   if(x.roster)this.roster=x.roster;
   if(Number.isInteger(x.revision)&&x.roster)this.rev=x.revision;
   return x;
  }
- create(host,setup){return this.call('create',{host,setup});}
- join(){return this.call('join',{car:this.paint});}
+ create(host,setup){return this.call('create',{host,setup,pacing:'paced-128-v1'});}
+ join(){return this.call('join',{car:this.paint,pacing:'paced-128-v1'});}
  poll(){return this.call('poll');}
  admit(id,pin){return this.call('admit',{id,pin});}
  async leave(){this.stop();return this.call('leave');}
@@ -24,7 +29,7 @@ export class GroupLink{
   const loop=async()=>{if(!this.running)return;
    try{const f=getFrame();const packet=await this.tick(f);if(this.running)onFrame(packet);}
    catch(error){onError(error);if(['closed','revoked'].includes(error.message))this.stop();}
-   finally{if(this.running)this.timer=setTimeout(loop,210);}
+   finally{if(this.running)this.timer=setTimeout(loop,groupSyncDelay(this.id,this.maxSeats));}
   };this.timer=setTimeout(loop,0);
  }
  stop(){this.running=false;clearTimeout(this.timer);}
@@ -50,7 +55,7 @@ export function attachGroupGhosts(renderer,invalidate=()=>{}){
   const time=performance.now(),normal=state.nearby,peers=[];
   for(const x of current.values()){
    if(time-x.received>2300)continue;
-   const dt=Math.max(0,Math.min(.25,(time-x.received)/1000)),f=x.frame,g=x.ghost;
+   const dt=Math.max(0,Math.min(x.prediction,(time-x.received)/1000)),f=x.frame,g=x.ghost;
    const ideal=value(f,'d')+value(f,'speed')*dt;
    g.d+=.35*(ideal-g.d);g.l+=.35*(value(f,'l')-g.l);
    for(const k of ['speed','sideVel','yaw','rot','steer','brake'])g[k]=value(f,k);
@@ -63,9 +68,10 @@ export function attachGroupGhosts(renderer,invalidate=()=>{}){
  renderer.draw=wrapped;
  return {update(packet){
   const keep=new Set;let redraw=false;
+  const prediction=groupSyncDelay(1,packet.maxSeats)>USUAL_SYNC_MS ? .52 : .25;
   for(const p of packet.peers??[]){if(!p?.frame||!Number.isInteger(p.id))continue;keep.add(p.id);
    let row=current.get(p.id);if(!row){row={ghost:init(p.id,p.car,p.frame)};current.set(p.id,row);}
-   redraw ||= visiblyChanged(row.frame,p.frame);row.received=performance.now();row.frame=p.frame;
+   redraw ||= visiblyChanged(row.frame,p.frame);row.received=performance.now();row.frame=p.frame;row.prediction=prediction;
   }
   for(const [id] of current)if(!keep.has(id)){current.delete(id);redraw=true;}
   if(redraw)invalidate();

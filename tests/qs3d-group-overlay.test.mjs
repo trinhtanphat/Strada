@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import http from 'node:http';
@@ -9,7 +10,11 @@ import {issueGroupKey,groupOperatorDigest} from '../server/qs3d-group-drive.mjs'
 test('explicit overlay and loopback drain protect existing users without exposing any room data',async()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'qs3d-group-overlay-')),assets=path.join(dir,'assets'),drainFile=path.join(dir,'local.guard');
  fs.mkdirSync(assets);
- for(const n of ['phong-lai.html','assets/qs3d-group-lobby.css','assets/qs3d-group-lobby.mjs','assets/qs3d-group-ghosts.mjs','assets/qs3d-group-game-abcdefabcdef.js'])fs.writeFileSync(path.join(dir,n),'fixture');
+ const game='import("/assets/qs3d-group-lobby.mjs")',digest=createHash('sha256').update(game).digest('hex').slice(0,12);
+ const gameName='assets/qs3d-group-game-'+digest+'.js';
+ fs.writeFileSync(path.join(dir,gameName),game);
+ fs.writeFileSync(path.join(dir,'phong-lai.html'),'<script type="module" src="./'+gameName+'"></script>');
+ for(const n of ['assets/qs3d-group-lobby.css','assets/qs3d-group-lobby.mjs','assets/qs3d-group-ghosts.mjs'])fs.writeFileSync(path.join(dir,n),'fixture');
  const op=issueGroupKey(),key=issueGroupKey(),operatorHash=groupOperatorDigest(op);
  let route;
  const s=http.createServer(async(q,r)=>{if(!route||!await route(q,r)){const ready=['/api/drive','/tap-lai.html','/tap-quay-dau.html','/direct.html','/'].includes(q.url);r.writeHead(ready?200:404).end(ready?'retained':'')}});
@@ -19,6 +24,7 @@ test('explicit overlay and loopback drain protect existing users without exposin
   assert.equal((await get('/api/group-drive')).status,404);
   assert.equal((await get('/phong-lai.html')).status,404);
   assert.throws(()=>createGroupOverlay({overlay:dir,origin,operatorHash,drainFile}),/HTTP guard/);
+  assert.throws(()=>createGroupOverlay({overlay:dir,origin,operatorHash,allowLoopback:true,drainFile,maxSeats:128}),/Versioned group browser required/);
   route=createGroupOverlay({overlay:dir,origin,operatorHash,allowLoopback:true,drainFile});
   assert.deepEqual(await (await get(activity)).json(),{occupied:0,draining:false});
   for(const headers of [{'CF-Connecting-IP':'192.0.2.1'},{'X-Forwarded-For':'127.0.0.1'},{'Origin':origin}])assert.equal((await get(activity,headers)).status,404);

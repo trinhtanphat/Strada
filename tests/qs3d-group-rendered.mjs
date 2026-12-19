@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';import fs from 'node:fs';import http from 'node:http';import os from 'node:os';import path from 'node:path';import {spawn} from 'node:child_process';import {once} from 'node:events';
 import {createGroupOverlay} from '../server/qs3d-group-opt-in.mjs';
 import {createStradaRouter} from '../server/qs3d-strada-static-router.mjs';
-import {issueGroupKey,groupOperatorDigest,GROUP_ROUTE} from '../server/qs3d-group-drive.mjs';
+import {issueGroupKey,groupOperatorDigest,GROUP_ROUTE,configuredGroupSeats} from '../server/qs3d-group-drive.mjs';
 const staticRoot=process.env.STRADA_STATIC_ROOT,chrome=process.env.CHROME_PATH;
 if(!staticRoot||!chrome)throw Error('Set signed static dist and Chromium path');
-const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strada-group-stage-')),n=3,secret=issueGroupKey();
+const n=Number(process.env.STRADA_GROUP_TEST_CONTEXTS??3),maxSeats=configuredGroupSeats(process.env.STRADA_GROUP_TEST_MAX_SEATS);
+assert([2,3].includes(n));
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'strada-group-stage-')),secret=issueGroupKey();
 const overlay=process.env.STRADA_GROUP_OVERLAY;if(!overlay)throw Error('Set overlay');
 const solo=createStradaRouter({staticRoot});let gate,cp,ws;
 const s=http.createServer(async(req,res)=>{
@@ -15,7 +17,7 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(fn,phase,budget=28000){const end=Date.now()+budget;while(Date.now()<end){const v=await fn();if(v)return v;await wait(130)}throw Error(phase+' timeout')}
 try{
  await new Promise(r=>s.listen(0,'127.0.0.1',r));const origin='http://127.0.0.1:'+s.address().port;
- gate=createGroupOverlay({overlay,origin,allowLoopback:true,operatorHash:groupOperatorDigest(secret)});
+ gate=createGroupOverlay({overlay,origin,allowLoopback:true,maxSeats,operatorHash:groupOperatorDigest(secret)});
  assert.equal((await fetch(origin+GROUP_ROUTE)).status,405);
  assert.equal((await fetch(origin+'/phong-lai.html')).status,200);
  assert.equal((await fetch(origin+'/api/drive')).status,404);
@@ -73,22 +75,23 @@ try{
   await input(h,'#group-approve-pin-'+i,pin);await btn(h,'#group-approve-'+i);
   await until(()=>g.ev("document.querySelector('#group-roster')?.children.length"),'admitted guest saw roster');
  }
- await until(()=>h.ev("document.querySelector('#group-roster')?.children.length===3&&document.querySelector('#group-start').disabled===false"),'roster and start ready');
+ await until(()=>h.ev("document.querySelector('#group-roster')?.children.length==="+n+"&&document.querySelector('#group-start').disabled===false"),'roster and start ready');
+ assert.equal(await h.ev("document.querySelector('#group-panel').textContent.includes("+JSON.stringify(n+' / '+maxSeats)+")"),true);
  assert(await Promise.all(all.map(c=>c.ev("document.querySelector('#group-panel').open"))).then(xs=>xs.every(Boolean)));
  await btn(h,'#group-start');
  await until(async()=>{const flags=await Promise.all(all.map(c=>c.ev("!document.querySelector('#group-panel').open")));return flags.every(Boolean)},'countdown dismissed all lobbies');
  const observe=async c=>c.ev("(()=>{const rows=[...game.trafficPool].filter(([x,o])=>x.groupGhost&&o.parent===game.scene), peers=rows.map(([x])=>({d:x.d}));return {position:state.d,speed:state.kmh,ghost:{distinctMeshes:new Set(rows.map(([,o])=>o)).size,peers},visible:!document.hidden,roster:document.querySelector('#group-roster')?.children.length??0}})()");
  let diagnosticsAt=0;const initial=await until(async()=>{const states=await Promise.all(all.map(observe));if(Date.now()>=diagnosticsAt){diagnosticsAt=Date.now()+5000; console.log('GROUP_RENDER_DIAGNOSTIC '+JSON.stringify({states,responses,rate,bad,errors:errs}));} return states.every(x=>x.visible&&x.ghost.distinctMeshes===n-1&&x.roster===n)&&states;},'all peers in all scene graphs',45000);
- console.log('THREE_CONTEXTS_ALL_REMOTE_MESHES '+JSON.stringify(initial.map(x=>({meshes:x.ghost.distinctMeshes,roster:x.roster}))));
+ console.log('CONTEXTS_ALL_REMOTE_MESHES '+JSON.stringify(initial.map(x=>({meshes:x.ghost.distinctMeshes,roster:x.roster}))));
  await Promise.all(all.map(c=>c.key('keyDown')));
  let moved;
- try{moved=await until(async()=>{const states=await Promise.all(all.map(observe));return states.every((x,i)=>x.position>initial[i].position+3&&x.ghost.distinctMeshes===n-1&&x.ghost.peers.every(p=>p.d>1))&&states;},'all three drivers and two remote ghosts each move',48000);}
+ try{moved=await until(async()=>{const states=await Promise.all(all.map(observe));return states.every((x,i)=>x.position>initial[i].position+3&&x.ghost.distinctMeshes===n-1&&x.ghost.peers.every(p=>p.d>1))&&states;},'all drivers and their remote ghosts each move',48000);}
  finally{await Promise.all(all.map(c=>c.key('keyUp')));}
- console.log('ALL_THREE_DROVE '+JSON.stringify(moved.map(x=>({position:x.position,kmh:x.speed,mesh:x.ghost.distinctMeshes,roster:x.roster}))));
- await btn(all[2],'#group-road-leave');
- await until(async()=>{const f=await Promise.all(all.slice(0,2).map(observe));return f.every(x=>x.ghost.distinctMeshes===1);},'disconnected remote mesh removed');
+ console.log('ALL_DROVE '+JSON.stringify(moved.map(x=>({position:x.position,kmh:x.speed,mesh:x.ghost.distinctMeshes,roster:x.roster}))));
+ if(n===3){await btn(all[2],'#group-road-leave');
+ await until(async()=>{const f=await Promise.all(all.slice(0,2).map(observe));return f.every(x=>x.ghost.distinctMeshes===1);},'disconnected remote mesh removed');}
  await btn(h,'#group-road-leave');
  await until(()=>all[1].ev("document.querySelector('#group-panel').open"),'peer returned to lobby after host close');
  assert.deepEqual(errs,[]);assert.deepEqual(bad,[]);assert.equal(rate,0);assert(responses>15);
- console.log('STRADA_GROUP_RENDERED_3_PASS '+JSON.stringify({browserContexts:n,remoteCarsPerContext:n-1,webRTC:false,ghostCollision:false,pubSiteTouched:false,responses,rate,blocked}));
+ console.log('STRADA_GROUP_RENDERED_'+n+'_PASS '+JSON.stringify({browserContexts:n,maxSeats,remoteCarsPerContext:n-1,webRTC:false,ghostCollision:false,pubSiteTouched:false,responses,rate,blocked}));
 }finally{ws?.close();if(cp&&!cp.killed){const gone=once(cp,'exit');cp.kill();await Promise.race([gone,wait(3000)]);}await new Promise(resolve=>s.close(resolve));fs.rmSync(dir,{recursive:true,force:true,maxRetries:8,retryDelay:150});}

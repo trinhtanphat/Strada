@@ -21,6 +21,6 @@ async function trial(n,clustered=false){
  return {activeSeats:n,clustered,cadenceMs:210,httpCalls:rounds*n,meanJsonBytes:bytes/(rounds*n),maxJsonBytes:maxB,maxPeers:maxP,ms:Number(duration.toFixed(2)),sameLoopbackVerifiedTransport:true,stagedHeaderSimulation:true};
  }finally{await new Promise(res=>s.close(res));}
 }
-assert.equal(configuredGroupSeats(),32);for(const x of ["0","01","32 ","65","100","NaN","3.5"])assert.throws(()=>configuredGroupSeats(x));
+assert.equal(configuredGroupSeats(),32);for(const x of ["0","01","32 ","129","256","NaN","3.5"])assert.throws(()=>configuredGroupSeats(x));
 for(const n of [4,8,16,32,64])console.log(JSON.stringify(await trial(n)));
 console.log(JSON.stringify(await trial(64,true)));
